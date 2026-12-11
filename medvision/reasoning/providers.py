@@ -67,7 +67,12 @@ class HostedReportClient:
                 ],
                 "response_format": {"type": "json_object"},
                 "temperature": cfg.temperature,
-                "max_completion_tokens": cfg.num_predict,
+                "max_completion_tokens": cfg.hosted_max_tokens,
+                **(
+                    {"reasoning_effort": "low"}
+                    if cfg.groq_model.startswith("openai/gpt-oss")
+                    else {}
+                ),
             },
             timeout=cfg.hosted_timeout_s,
         )
@@ -85,7 +90,7 @@ class HostedReportClient:
                 "contents": [{"role": "user", "parts": [{"text": prompt}]}],
                 "generationConfig": {
                     "temperature": cfg.temperature,
-                    "maxOutputTokens": cfg.num_predict,
+                    "maxOutputTokens": cfg.hosted_max_tokens,
                     "responseMimeType": "application/json",
                     "responseSchema": _inline_schema(),
                 },
@@ -119,6 +124,7 @@ class HostedReportClient:
                 ValueError,
                 KeyError,
                 IndexError,
+                TypeError,
                 LlmUnavailableError,
                 LlmInvalidResponseError,
             ):

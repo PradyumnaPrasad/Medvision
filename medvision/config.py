@@ -77,7 +77,7 @@ class RetrievalConfig(BaseModel):
 
 
 class LlmConfig(BaseModel):
-    provider: str = "ollama"
+    provider: Literal["ollama", "hosted"] = "ollama"
     base_url: str = "http://127.0.0.1:11434"
     model: str = "gemma3:4b"
     temperature: float = 0.1
@@ -93,6 +93,7 @@ class LlmConfig(BaseModel):
     groq_model: str = "openai/gpt-oss-20b"
     gemini_model: str = "gemini-3.5-flash-lite"
     hosted_timeout_s: int = 40
+    hosted_max_tokens: int = 4096
     ollama_fallback: bool = False
 
 

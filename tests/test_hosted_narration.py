@@ -46,7 +46,7 @@ def test_groq_primary_validates_report_and_tracks_provider(monkeypatch):
     assert client.last_provider == "Groq" and len(calls) == 1
 
 
-@pytest.mark.parametrize("failure", ["rate_limit", "timeout", "invalid_report"])
+@pytest.mark.parametrize("failure", ["rate_limit", "timeout", "invalid_report", "null_choices"])
 def test_groq_failures_use_gemini_without_logging_secrets(monkeypatch, caplog, failure):
     import json
 
@@ -56,7 +56,9 @@ def test_groq_failures_use_gemini_without_logging_secrets(monkeypatch, caplog, f
                 raise httpx.ReadTimeout("test-groq-secret")
             return httpx.Response(
                 429 if failure == "rate_limit" else 200,
-                json={"error": "test-groq-secret"},
+                json={"choices": None}
+                if failure == "null_choices"
+                else {"error": "test-groq-secret"},
                 request=httpx.Request("POST", url),
             )
         assert "test-gemini-secret" not in url
