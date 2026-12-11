@@ -11,7 +11,13 @@ const fields = [
   ["impression", "Impression", 700],
 ] as const;
 
-export function ReviewEditor({ analysisId }: { analysisId: string }) {
+export function ReviewEditor({
+  analysisId,
+  studyDirty = false,
+}: {
+  analysisId: string;
+  studyDirty?: boolean;
+}) {
   const [doc, setDoc] = useState<Review | null>(null);
   const [reviewed, setReviewed] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -36,6 +42,10 @@ export function ReviewEditor({ analysisId }: { analysisId: string }) {
     };
   }, [analysisId]);
   async function save() {
+    if (studyDirty) {
+      setError("Save patient / study details first, then review the report.");
+      return;
+    }
     if (!doc) return;
     setBusy(true);
     setError("");
@@ -138,7 +148,7 @@ export function ReviewEditor({ analysisId }: { analysisId: string }) {
                     ? "Save reviewed draft"
                     : "Save draft"}
               </button>
-              {doc.reviewed_at && !dirty && (
+              {doc.reviewed_at && !dirty && !studyDirty && (
                 <a
                   className="text-link"
                   href={`/api/v1/analyses/${analysisId}/concise.pdf`}

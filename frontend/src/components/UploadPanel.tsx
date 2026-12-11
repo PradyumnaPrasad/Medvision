@@ -4,6 +4,7 @@ import { UploadCloudIcon } from "./icons";
 interface Props {
   onFileSelected: (file: File) => void;
   loading: boolean;
+  disabled?: boolean;
 }
 
 // Real pipeline stages, in the order medvision/pipeline.py actually runs them.
@@ -16,14 +17,25 @@ const STAGES: { label: string; ms: number }[] = [
   { label: "Applying calibration…", ms: 500 },
   { label: "Generating Grad-CAM heatmaps…", ms: 1500 },
   { label: "Reasoning over the knowledge graph…", ms: 800 },
-  { label: "Writing the report with the local LLM…", ms: 30000 },
+  { label: "Preparing the report draft…", ms: 30000 },
   { label: "Verifying citations…", ms: 30000 },
 ];
 
 function Spinner() {
   return (
-    <svg className="animate-spin h-5 w-5 text-sky-500" viewBox="0 0 24 24" fill="none">
-      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+    <svg
+      className="animate-spin h-5 w-5 text-sky-500"
+      viewBox="0 0 24 24"
+      fill="none"
+    >
+      <circle
+        className="opacity-25"
+        cx="12"
+        cy="12"
+        r="10"
+        stroke="currentColor"
+        strokeWidth="4"
+      />
       <path
         className="opacity-75"
         fill="currentColor"
@@ -33,17 +45,10 @@ function Spinner() {
   );
 }
 
-function useStageMessage(active: boolean): string {
+function ProgressMessage() {
   const [index, setIndex] = useState(0);
 
   useEffect(() => {
-    // Resetting state here (rather than deriving it) is intentional: `active`
-    // going false->true is a new "session" of an external timer sequence, and
-    // this effect is exactly where that sequence starts and stops.
-    if (!active) {
-      setIndex(0);
-      return;
-    }
     let cancelled = false;
     let i = 0;
     const advance = () => {
@@ -57,18 +62,23 @@ function useStageMessage(active: boolean): string {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [active]);
+  }, []);
 
-  return STAGES[index].label;
+  return <p className="text-slate-600 dark:text-slate-300 text-sm mv-fade-in">
+    {STAGES[index].label}
+  </p>;
 }
 
-export function UploadPanel({ onFileSelected, loading }: Props) {
+export function UploadPanel({
+  onFileSelected,
+  loading,
+  disabled = false,
+}: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
-  const stageMessage = useStageMessage(loading);
 
   const handleFiles = (files: FileList | null) => {
-    if (loading) return;
+    if (loading || disabled) return;
     if (files && files.length > 0) onFileSelected(files[0]);
   };
 
@@ -85,7 +95,17 @@ export function UploadPanel({ onFileSelected, loading }: Props) {
             ? "border-slate-300 bg-white hover:border-sky-300 hover:bg-sky-50/40 dark:border-white/15 dark:bg-white/[0.03] dark:hover:border-sky-500/40 dark:hover:bg-sky-500/5"
             : ""
       }`}
-      onClick={() => !loading && inputRef.current?.click()}
+      role="button"
+      tabIndex={loading || disabled ? -1 : 0}
+      aria-label="Upload chest X-ray"
+      aria-disabled={loading || disabled}
+      onKeyDown={(e) => {
+        if ((e.key === "Enter" || e.key === " ") && !loading && !disabled) {
+          e.preventDefault();
+          inputRef.current?.click();
+        }
+      }}
+      onClick={() => !loading && !disabled && inputRef.current?.click()}
       onDragOver={(e) => {
         e.preventDefault();
         if (!loading) setDragOver(true);
@@ -102,23 +122,29 @@ export function UploadPanel({ onFileSelected, loading }: Props) {
         type="file"
         accept=".png,.jpg,.jpeg,.dcm"
         className="hidden"
-        disabled={loading}
-        onChange={(e) => handleFiles(e.target.files)}
+        disabled={loading || disabled}
+        onChange={(e) => {
+          handleFiles(e.target.files);
+          e.target.value = "";
+        }}
       />
       {loading ? (
         <div className="flex flex-col items-center gap-2.5">
           <Spinner />
-          <p className="text-slate-600 dark:text-slate-300 text-sm mv-fade-in" key={stageMessage}>
-            {stageMessage}
-          </p>
+          <ProgressMessage />
         </div>
       ) : (
         <div className="flex flex-col items-center gap-2">
           <UploadCloudIcon className="w-8 h-8 text-sky-400" />
           <p className="text-slate-700 dark:text-slate-200 font-medium text-sm">
-            Drop a chest X-ray here, or click to choose a file
+            {disabled
+              ? "Use New study to upload another X-ray"
+              : "Drop a chest X-ray here, or click to choose a file"}
           </p>
-          <p className="text-slate-400 dark:text-slate-500 text-xs">PNG, JPG or DICOM (.dcm) · patient info is stripped from DICOM files</p>
+          <p className="text-slate-400 dark:text-slate-500 text-xs">
+            PNG, JPG or DICOM (.dcm) · DICOM metadata is removed. Check for
+            identifiers burned into images.
+          </p>
         </div>
       )}
     </div>

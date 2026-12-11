@@ -10,14 +10,16 @@ import time
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, Response
 from PIL import Image, UnidentifiedImageError
+from pydantic import ValidationError
 from sqlmodel import Session, select
 from starlette.concurrency import run_in_threadpool
 
+from backend.app.api.v1.studies import StudyIn
 from backend.app.auth import current_user
-from backend.app.db import AnalysisRecord, FeedbackRecord, User, get_session
+from backend.app.db import AnalysisRecord, FeedbackRecord, StudyDetails, User, get_session
 from backend.app.ownership import owned_analysis
 from backend.app.report_pdf import render_report_pdf
 from backend.app.schemas import AnalysisSummary, FeedbackIn, FeedbackOut
@@ -47,9 +49,20 @@ def _uploads_dir_for(result_id: str) -> Path:
 
 @router.post("/analyze", response_model=AnalysisResult)
 async def analyze_image(
-    file: UploadFile, session: Session = Depends(get_session), user: User = Depends(current_user)
+    file: UploadFile,
+    session: Session = Depends(get_session),
+    user: User = Depends(current_user),
+    study_json: str | None = Form(default=None),
 ) -> AnalysisResult:
     settings = get_settings()
+    study_input = None
+    if study_json is not None:
+        try:
+            study_input = StudyIn.model_validate_json(study_json)
+        except ValidationError:
+            raise HTTPException(
+                422, "Check the study reference, age (0-130), sex and study date."
+            ) from None
 
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in settings.api.allowed_extensions:
@@ -99,6 +112,8 @@ async def analyze_image(
         owner_id=user.id,
     )
     session.add(record)
+    if study_input:
+        session.add(study_input.to_record(result.id))
     session.commit()
 
     return result
@@ -121,9 +136,16 @@ def list_analyses(
         data = json.loads(r.result_json)
         top_finding = data["findings"][0]["name"] if data.get("findings") else None
         top_diff = data["differentials"][0]["name"] if data.get("differentials") else None
+        study = session.get(StudyDetails, r.id)
         summaries.append(
             AnalysisSummary(
-                id=r.id, created_at=r.created_at, top_finding=top_finding, top_differential=top_diff
+                id=r.id,
+                created_at=r.created_at,
+                top_finding=top_finding,
+                top_differential=top_diff,
+                patient_reference=study.patient_reference if study else None,
+                patient_name=study.patient_name if study else None,
+                study_date=study.study_date if study else None,
             )
         )
     return summaries
@@ -249,7 +271,9 @@ def get_report_pdf(
 ) -> Response:
     result = AnalysisResult.model_validate_json(record.result_json)
     feedback = [_feedback_out(r) for r in _latest_feedback(session, analysis_id)]
-    pdf = render_report_pdf(result, feedback, Path(record.upload_dir))
+    pdf = render_report_pdf(
+        result, feedback, Path(record.upload_dir), session.get(StudyDetails, record.id)
+    )
     return Response(
         content=pdf,
         media_type="application/pdf",

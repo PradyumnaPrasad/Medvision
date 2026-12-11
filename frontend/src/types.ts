@@ -131,6 +131,9 @@ export interface AnalysisResult {
 }
 
 export interface AnalysisSummary {
+  patient_reference?: string | null;
+  patient_name?: string | null;
+  study_date?: string | null;
   id: string;
   created_at: number;
   top_finding: string | null;

@@ -4,6 +4,8 @@ import { Workspace } from "./App";
 import { accountRequest } from "./api";
 import type { Account } from "./api";
 import { LogoMarkIcon } from "./components/icons";
+import { ThemeToggle } from "./components/ThemeToggle";
+import { useTheme } from "./useTheme";
 import "./portal.css";
 
 function go(path: string) {
@@ -15,6 +17,7 @@ const message = (e: unknown) =>
   e instanceof Error ? e.message : "Something went wrong. Please try again.";
 
 export default function Portal() {
+  const [theme, toggleTheme] = useTheme();
   const [path, setPath] = useState(window.location.pathname);
   const [user, setUser] = useState<Account | null>(null);
   const [ready, setReady] = useState(false);
@@ -79,10 +82,12 @@ export default function Portal() {
                 Workspace
               </button>
               <button onClick={() => go("/profile")}>Profile</button>
+              <ThemeToggle theme={theme} onToggle={toggleTheme} />
               <button onClick={signout}>Sign out</button>
             </>
           ) : (
             <>
+              <ThemeToggle theme={theme} onToggle={toggleTheme} />
               <button onClick={() => go("/login")}>Sign in</button>
               <button className="action" onClick={() => go("/signup")}>
                 Create account <span aria-hidden>↗</span>

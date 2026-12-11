@@ -15,7 +15,9 @@ export function HistorySidebar({ analyses, activeId, onSelect }: Props) {
         History
       </div>
       {analyses.length === 0 ? (
-        <p className="px-4 py-4 text-slate-400 text-sm text-center">No analyses yet.</p>
+        <p className="px-4 py-4 text-slate-400 text-sm text-center">
+          No analyses yet.
+        </p>
       ) : (
         <ul className="divide-y divide-slate-50 dark:divide-white/5 max-h-96 overflow-y-auto">
           {analyses.map((a) => {
@@ -31,11 +33,11 @@ export function HistorySidebar({ analyses, activeId, onSelect }: Props) {
                   }`}
                 >
                   <div className="text-sm text-slate-800 dark:text-slate-100 font-medium truncate">
-                    {a.top_differential ?? "No differential"}
+                    {a.patient_reference || "Legacy study"}
                   </div>
                   <div className="text-xs text-slate-400 truncate">
-                    {a.top_finding ?? "no findings"} ·{" "}
-                    {new Date(a.created_at * 1000).toLocaleTimeString()}
+                    {a.patient_name || a.top_differential || "Chest X-ray"} ·{" "}
+                    {new Date(a.created_at * 1000).toLocaleDateString()}
                   </div>
                 </button>
               </li>

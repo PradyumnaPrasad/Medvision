@@ -31,6 +31,9 @@ class AnalysisSummary(BaseModel):
     created_at: float
     top_finding: str | None
     top_differential: str | None
+    patient_reference: str | None = None
+    patient_name: str | None = None
+    study_date: str | None = None
 
 
 class HealthOut(BaseModel):

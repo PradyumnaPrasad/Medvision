@@ -33,9 +33,13 @@ export async function getHealth(): Promise<HealthOut> {
   return handleResponse(response);
 }
 
-export async function analyzeImage(file: File): Promise<AnalysisResult> {
+export async function analyzeImage(
+  file: File,
+  study?: StudyInput,
+): Promise<AnalysisResult> {
   const formData = new FormData();
   formData.append("file", file);
+  if (study) formData.append("study_json", JSON.stringify(study));
   const response = await fetch(`${BASE}/analyze`, {
     method: "POST",
     body: formData,
@@ -117,3 +121,22 @@ export interface Review {
   reviewer_name: string;
   updated_at: number;
 }
+
+export interface StudyInput {
+  patient_reference: string;
+  patient_name: string;
+  age: number | null;
+  sex: "Not specified" | "Female" | "Male" | "Other";
+  study_date: string | null;
+  referring_clinician: string;
+  clinical_context: string;
+}
+export const emptyStudy = (): StudyInput => ({
+  patient_reference: "",
+  patient_name: "",
+  age: null,
+  sex: "Not specified",
+  study_date: new Date().toLocaleDateString("en-CA"),
+  referring_clinician: "",
+  clinical_context: "",
+});

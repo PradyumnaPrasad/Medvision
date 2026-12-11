@@ -29,6 +29,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from backend.app.db import StudyDetails
 from backend.app.schemas import FeedbackOut
 from medvision.config import get_settings
 from medvision.pipeline import AnalysisResult, FindingOut
@@ -409,7 +410,10 @@ def _clip(text: str, limit: int) -> str:
 
 
 def render_report_pdf(
-    result: AnalysisResult, feedback: list[FeedbackOut], upload_dir: Path
+    result: AnalysisResult,
+    feedback: list[FeedbackOut],
+    upload_dir: Path,
+    study: StudyDetails | None = None,
 ) -> bytes:
     """Return the PDF bytes for one analysis. Missing image files are skipped, not fatal."""
     styles = _styles()
@@ -490,6 +494,17 @@ def render_report_pdf(
         Paragraph(_safe(result.disclaimer), styles["small"]),
     ]
 
+    if study:
+        details = (
+            f"Patient/study reference: {_safe(study.patient_reference or 'Not supplied')}<br/>"
+            f"Patient: {_safe(study.patient_name or 'Not supplied')} | "
+            f"Age: {study.age if study.age is not None else 'Not supplied'} | "
+            f"Sex: {_safe(study.sex)}<br/>"
+            f"Study date: {_safe(study.study_date or 'Not supplied')} | "
+            f"Referring clinician: {_safe(study.referring_clinician or 'Not supplied')}<br/>"
+            f"Clinical context (entered by user): {_safe(study.clinical_context or 'Not supplied')}"
+        )
+        story[2:2] = [Paragraph(details, styles["small"]), Spacer(1, 12)]
     buffer = io.BytesIO()
     doc = SimpleDocTemplate(
         buffer,

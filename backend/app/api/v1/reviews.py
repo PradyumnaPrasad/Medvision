@@ -18,7 +18,7 @@ from reportlab.platypus import Paragraph
 from sqlmodel import Session
 
 from backend.app.auth import current_user
-from backend.app.db import AnalysisRecord, ReviewDocument, User, get_session
+from backend.app.db import AnalysisRecord, ReviewDocument, StudyDetails, User, get_session
 from backend.app.ownership import owned_analysis
 from medvision.pipeline import AnalysisResult
 
@@ -40,6 +40,7 @@ def document(record: AnalysisRecord, session: Session) -> ReviewDocument:
     if saved:
         return saved
     result = AnalysisResult.model_validate_json(record.result_json)
+    study = session.get(StudyDetails, record.id)
 
     def draft_text(items):
         # Keep the clinical wording; remove technical scalar annotations from
@@ -48,6 +49,8 @@ def document(record: AnalysisRecord, session: Session) -> ReviewDocument:
 
     return ReviewDocument(
         analysis_id=record.id,
+        study_reference=study.patient_reference if study else "",
+        clinical_context=study.clinical_context if study else "",
         findings=draft_text(result.report.findings),
         impression=draft_text(result.report.impression),
         updated_at=time.time(),
@@ -78,14 +81,14 @@ def save_review(
     saved.reviewer_name = user.display_name if body.reviewed else ""
     if body.reviewed:
         # Catch an overlong layout in the editor instead of after download.
-        render_concise(saved, user)
+        render_concise(saved, user, session.get(StudyDetails, record.id))
     session.add(saved)
     session.commit()
     session.refresh(saved)
     return saved
 
 
-def render_concise(doc: ReviewDocument, user: User) -> bytes:
+def render_concise(doc: ReviewDocument, user: User, study: StudyDetails | None = None) -> bytes:
     """Fit on one A4 sheet; never silently truncate clinically relevant text."""
     status = "REVIEWED DRAFT" if doc.reviewed_at else "UNREVIEWED DRAFT"
     sections = [
@@ -103,7 +106,7 @@ def render_concise(doc: ReviewDocument, user: User) -> bytes:
             para = Paragraph(text, style)
             _, height = para.wrap(499, 650)
             blocks.append((title, para, height))
-        if sum(height + 32 for _, _, height in blocks) <= 525:
+        if sum(height + 32 for _, _, height in blocks) <= 400:
             break
     else:
         raise HTTPException(422, "Report exceeds one page. Shorten the text before exporting.")
@@ -122,18 +125,38 @@ def render_concise(doc: ReviewDocument, user: User) -> bytes:
     pdf.setFillColor(HexColor("#263b49"))
     pdf.setFont("Helvetica", 9)
     meta_style = ParagraphStyle("meta", fontSize=9, leading=12)
+    metadata_bottom = 724
     for x, text in (
-        (48, "Study reference: " + (doc.study_reference or doc.analysis_id[:8])),
-        (310, "Reviewer: " + (doc.reviewer_name or "Review pending")),
+        (
+            48,
+            "Patient: "
+            + ((study.patient_name or "Not supplied") if study else "Not supplied")
+            + "\nReference: "
+            + ((study.patient_reference if study else doc.study_reference) or doc.analysis_id[:8]),
+        ),
+        (
+            310,
+            "Age: "
+            + (str(study.age) if study and study.age is not None else "Not supplied")
+            + " / Sex: "
+            + (study.sex if study else "Not specified")
+            + "\nStudy date: "
+            + (study.study_date if study and study.study_date else "Not supplied"),
+        ),
     ):
-        para = Paragraph(escape(" ".join(text.split())), meta_style)
+        para = Paragraph(escape(text).replace("\n", "<br/>"), meta_style)
         _, height = para.wrap(237, 60)
         para.drawOn(pdf, x, 724 - height)
+        metadata_bottom = min(metadata_bottom, 724 - height)
     when = datetime.fromtimestamp(doc.reviewed_at or doc.updated_at, UTC).strftime(
         "%d %b %Y, %H:%M UTC"
     )
-    pdf.drawString(48, 670, "Review recorded: " + when)
-    y = 642
+    reviewer = Paragraph(escape("Reviewer: " + (doc.reviewer_name or "Review pending")), meta_style)
+    _, reviewer_height = reviewer.wrap(250, 50)
+    reviewer_top = min(662, metadata_bottom - 14)
+    reviewer.drawOn(pdf, 48, reviewer_top - reviewer_height)
+    pdf.drawRightString(547, reviewer_top - 12, when)
+    y = min(618, reviewer_top - reviewer_height - 20)
     for title, para, height in blocks:
         pdf.setFont("Helvetica-Bold", 10)
         pdf.setFillColor(HexColor("#147d88"))
@@ -164,7 +187,7 @@ def concise_pdf(
     if doc is None or doc.reviewed_at is None:
         raise HTTPException(409, "Save and review the report before exporting the concise PDF.")
     return Response(
-        render_concise(doc, user),
+        render_concise(doc, user, session.get(StudyDetails, record.id)),
         media_type="application/pdf",
         headers={
             "Content-Disposition": f'attachment; filename="medvision-summary-{record.id[:8]}.pdf"'

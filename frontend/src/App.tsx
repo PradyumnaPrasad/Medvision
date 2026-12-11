@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import {
   analyzeImage,
+  accountRequest,
   getAnalysis,
   getFeedback,
   getHealth,
   listAnalyses,
   submitFeedback,
+  emptyStudy,
 } from "./api";
 import { DifferentialsPanel } from "./components/DifferentialsPanel";
-import { DisclaimerBanner } from "./components/DisclaimerBanner";
 import { FindingsTable } from "./components/FindingsTable";
 import { HistorySidebar } from "./components/HistorySidebar";
 import { AlertIcon, LogoMarkIcon } from "./components/icons";
@@ -18,14 +19,22 @@ import { ReportPanel } from "./components/ReportPanel";
 import { RetrievalPanel } from "./components/RetrievalPanel";
 import { SummaryCard } from "./components/SummaryCard";
 import { SystemFooter } from "./components/SystemFooter";
-import { ThemeToggle } from "./components/ThemeToggle";
 import { UploadPanel } from "./components/UploadPanel";
-import type { AnalysisResult, AnalysisSummary, FeedbackVerdict, HealthOut } from "./types";
+import type {
+  AnalysisResult,
+  AnalysisSummary,
+  FeedbackVerdict,
+  HealthOut,
+} from "./types";
+import { StudyPanel } from "./components/StudyPanel";
+import type { StudyInput } from "./api";
 import { ReviewEditor } from "./components/ReviewEditor";
-import { useTheme } from "./useTheme";
 
 export function Workspace() {
-  const [theme, toggleTheme] = useTheme();
+  const [study, setStudy] = useState<StudyInput>(emptyStudy);
+  const [studyDirty, setStudyDirty] = useState(false);
+  const [reviewVersion, setReviewVersion] = useState(0);
+  const [studyNotice, setStudyNotice] = useState("");
   const [health, setHealth] = useState<HealthOut | null>(null);
   const [result, setResult] = useState<AnalysisResult | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -37,21 +46,82 @@ export function Workspace() {
   const currentId = useRef<string | null>(null);
 
   const refreshHistory = () => {
-    listAnalyses().then(setHistory).catch(() => {});
+    listAnalyses()
+      .then(setHistory)
+      .catch(() => {});
   };
 
   useEffect(() => {
     getHealth()
       .then(setHealth)
-      .catch(() => setError("Could not reach the MEDVISION API. Is the backend running?"));
+      .catch(() =>
+        setError("Could not reach the MEDVISION API. Is the backend running?"),
+      );
     refreshHistory();
   }, []);
 
+  const validateStudy = () => {
+    if (!study.patient_reference.trim()) {
+      setError("Enter a patient / study reference before uploading.");
+      return false;
+    }
+    if (
+      study.age !== null &&
+      (!Number.isInteger(study.age) || study.age < 0 || study.age > 130)
+    ) {
+      setError("Age must be a whole number between 0 and 130.");
+      return false;
+    }
+    if (
+      study.study_date &&
+      study.study_date > new Date().toLocaleDateString("en-CA")
+    ) {
+      setError("Study date cannot be in the future.");
+      return false;
+    }
+    return true;
+  };
+  const saveStudy = async () => {
+    if (!result || !validateStudy()) return;
+    setLoading(true);
+    setError(null);
+    setStudyNotice("");
+    try {
+      const saved = await accountRequest<StudyInput>(
+        `/analyses/${result.id}/study`,
+        "PUT",
+        study,
+      );
+      setStudy(saved);
+      setStudyDirty(false);
+      setReviewVersion((v) => v + 1);
+      refreshHistory();
+      setStudyNotice(
+        "Study details saved. Review acknowledgment has been cleared.",
+      );
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "Could not save study details.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+  const startNew = () => {
+    if (studyDirty && !window.confirm("Discard unsaved study details?")) return;
+    currentId.current = null;
+    setResult(null);
+    setStudy(emptyStudy());
+    setStudyDirty(false);
+    setStudyNotice("");
+    setError(null);
+  };
   const handleFile = async (file: File) => {
+    if (result || !validateStudy()) return;
     setLoading(true);
     setError(null);
     try {
-      const analysis = await analyzeImage(file);
+      const analysis = await analyzeImage(file, study);
       applyResult(analysis);
       refreshHistory();
     } catch (e) {
@@ -65,13 +135,24 @@ export function Workspace() {
     currentId.current = analysis.id;
     setResult(analysis);
     setFeedback({});
+    setStudyDirty(false);
+    setStudyNotice("");
+    accountRequest<StudyInput>(`/analyses/${analysis.id}/study`)
+      .then((saved) => {
+        if (currentId.current === analysis.id) setStudy(saved);
+      })
+      .catch(() => {
+        if (currentId.current === analysis.id) setStudy(emptyStudy());
+      });
     setFeedbackError(null);
     const topShown = analysis.findings.find((f) => f.status !== "absent");
     setSelectedNodeId(topShown?.node_id ?? null);
     getFeedback(analysis.id)
       .then((items) => {
         if (currentId.current !== analysis.id) return; // user already moved on
-        setFeedback(Object.fromEntries(items.map((f) => [f.node_id, f.verdict])));
+        setFeedback(
+          Object.fromEntries(items.map((f) => [f.node_id, f.verdict])),
+        );
       })
       .catch(() => {});
   };
@@ -93,11 +174,16 @@ export function Workspace() {
         else delete next[nodeId];
         return next;
       });
-      setFeedbackError(e instanceof Error ? `Feedback not saved: ${e.message}` : "Feedback not saved");
+      setFeedbackError(
+        e instanceof Error
+          ? `Feedback not saved: ${e.message}`
+          : "Feedback not saved",
+      );
     }
   };
 
   const handleHistorySelect = async (id: string) => {
+    if (studyDirty && !window.confirm("Discard unsaved study details?")) return;
     setLoading(true);
     setError(null);
     try {
@@ -110,34 +196,47 @@ export function Workspace() {
     }
   };
 
-  const selectedFinding = result?.findings.find((f) => f.node_id === selectedNodeId) ?? null;
+  const selectedFinding =
+    result?.findings.find((f) => f.node_id === selectedNodeId) ?? null;
 
   return (
     <div className="min-h-screen flex flex-col">
-      <DisclaimerBanner
-        text={health?.disclaimer ?? "Research prototype. Not for clinical use."}
-      />
-
-      <header className="max-w-7xl mx-auto px-4 pt-6 pb-3 w-full flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-slate-900 dark:bg-slate-950 ring-1 ring-white/10 flex items-center justify-center shrink-0">
-          <LogoMarkIcon className="w-6 h-6" />
+      <main className="max-w-7xl mx-auto px-4 py-6 w-full flex-1 space-y-4">
+        <div className="workspace-toolbar">
+          <div>
+            <span className="eyebrow">CHEST X-RAY REVIEW</span>
+            <h1>
+              {result ? study.patient_reference || "Legacy study" : "New study"}
+            </h1>
+          </div>
+          <button className="action" onClick={startNew} disabled={loading}>
+            + New study
+          </button>
         </div>
-        <div className="flex-1 min-w-0">
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-            MEDVISION
-          </h1>
-          <p className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm truncate">
-            Your chest X-ray review workspace
+        <StudyPanel
+          value={study}
+          onChange={(value) => {
+            setStudy(value);
+            setStudyDirty(true);
+            setStudyNotice("");
+          }}
+          existing={!!result}
+          busy={loading}
+          onSave={saveStudy}
+        />
+        {studyNotice && (
+          <p className="portal-notice" role="status">
+            {studyNotice}
           </p>
-        </div>
-        <ThemeToggle theme={theme} onToggle={toggleTheme} />
-      </header>
-
-      <main className="max-w-7xl mx-auto px-4 pb-10 w-full flex-1 space-y-4">
+        )}
         {!error && result && (
           <>
             <SummaryCard result={result} />
-            <ReviewEditor key={result.id} analysisId={result.id} />
+            <ReviewEditor
+              key={`${result.id}-${reviewVersion}`}
+              analysisId={result.id}
+              studyDirty={studyDirty}
+            />
             {feedbackError && (
               <div
                 role="alert"
@@ -152,7 +251,11 @@ export function Workspace() {
 
         <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr_1fr] gap-4 items-start">
           <aside className="space-y-4">
-            <UploadPanel onFileSelected={handleFile} loading={loading} />
+            <UploadPanel
+              onFileSelected={handleFile}
+              loading={loading}
+              disabled={!!result}
+            />
             <HistorySidebar
               analyses={history}
               activeId={result?.id ?? null}
@@ -171,8 +274,8 @@ export function Workspace() {
             <div className="lg:col-span-2 flex flex-col items-center justify-center gap-3 text-center text-slate-400 text-sm border-2 border-dashed border-slate-200 dark:border-white/10 rounded-2xl min-h-[280px] px-8">
               <LogoMarkIcon className="w-10 h-10 opacity-40" />
               <p className="max-w-xs">
-                Upload a chest X-ray to see explainable findings, a differential diagnosis, and a
-                cited draft report.
+                Upload a chest X-ray to see explainable findings, a differential
+                diagnosis, and a cited draft report.
               </p>
             </div>
           )}

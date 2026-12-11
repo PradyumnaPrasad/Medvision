@@ -14,7 +14,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from backend.app.api.v1 import accounts, analyze, health, kg, reviews
+from backend.app.api.v1 import accounts, analyze, health, kg, reviews, studies
 from backend.app.db import get_engine
 from medvision.pipeline import get_models
 
@@ -82,3 +82,5 @@ app.include_router(accounts.router, prefix="/api/v1")
 app.include_router(reviews.router, prefix="/api/v1")
 app.include_router(analyze.router, prefix="/api/v1")
 app.include_router(kg.router, prefix="/api/v1")
+
+app.include_router(studies.router, prefix="/api/v1")

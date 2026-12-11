@@ -26,7 +26,9 @@ a network share. Do not scale this configuration to multiple hosts.
    data volume. For example, copy the current local `data/kg` and `data/models`
    directories into the running API container with `docker compose cp`. Avoid
    copying local users, demo uploads or the entire database unintentionally.
-   Classifier pretrained weights may download at startup when not cached. Allow
+   Classifier weights are cached at `/home/medvision/.torchxrayvision/models_data`
+   in the separate model-cache volume. The Docker image installs CPU-only PyTorch;
+   CUDA/GPU packages are not needed. Weights may download when not cached. Allow
    outbound access and enough disk/RAM for PyTorch and the model. Optional
    alignment/retrieval artifacts can be copied later; the app works without them.
 5. Restart the API after provisioning: `docker compose restart api`. Check
@@ -74,3 +76,42 @@ an allowed Origin. Do not use wildcard credentialed CORS or localStorage tokens.
 Tests: `uv run pytest -q -m "not slow"`; API pipeline integration tests are tagged
 `slow` and may need downloaded weights. Frontend: `npm run build` and `npm run lint`.
 Docker/VPS validation must be run on the target server before claiming deployment.
+
+## HTTP testing on port 7000
+
+For a temporary public-IP demo, put the following in a server-only environment
+file outside the checkout (never commit it):
+
+```dotenv
+MEDVISION_PUBLIC_ORIGIN=http://YOUR_SERVER_IP:7000
+MEDVISION_SECURE_COOKIES=false
+MEDVISION_BIND_ADDRESS=0.0.0.0
+MEDVISION_PORT=7000
+```
+
+Use `docker compose -p medvision7000 --env-file ../runtime.env up -d --build`
+and permit TCP 7000 in the firewall. HTTP does not encrypt passwords or uploads;
+use synthetic/de-identified testing data. An HTTPS deployment should restore
+Secure cookies and use the HTTPS origin.
+
+Patient/study details are stored separately from model inputs and appear in
+history and PDFs. Saving changed details clears the review acknowledgment.
+The concise PDF requires a saved review. Names, age, sex, referral and clinical
+context are optional; the workspace requires a study reference before upload.
+
+For a live synthetic workflow check from a development checkout:
+`python -m scripts.smoke_test --base http://YOUR_SERVER_IP:7000 --username YOUR_USER`.
+The password is prompted without echo. This creates a labeled QA study and a
+separate isolation-test account, checks analysis/images/history/feedback, both
+PDFs, ownership, review invalidation and logout. PDFs are saved in ignored
+`data/preview`. Use `--create-first` only to create the initial account on an
+empty deployment. Similar-case retrieval stays disabled until alignment
+artifacts are provisioned; report generation falls back to a deterministic
+template when an optional LLM is unavailable.
+
+`deploy/backup.py` uses SQLite's online backup API and archives the data volume.
+Run it inside the API container with a restricted backup directory mounted at
+`/backups`, or copy it to the server and point `--data` at that project's Docker
+volume. Stop writes briefly if you need the database and image directory to
+represent exactly the same instant. Keep archives outside the data volume and
+verify a restored SQLite database with `PRAGMA integrity_check`.

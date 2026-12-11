@@ -5,11 +5,19 @@ services:
       target: backend
     restart: unless-stopped
     environment:
-      MEDVISION_PUBLIC_ORIGIN: ${MEDVISION_PUBLIC_ORIGIN:?Set the public HTTPS origin}
-      MEDVISION_SECURE_COOKIES: "true"
+      MEDVISION_PUBLIC_ORIGIN: ${MEDVISION_PUBLIC_ORIGIN:?Set the public origin}
+      MEDVISION_SECURE_COOKIES: ${MEDVISION_SECURE_COOKIES:-true}
     volumes:
       - medvision_data:/app/data
-      - medvision_model_cache:/home/medvision/.torch
+      - medvision_model_cache:/home/medvision/.torchxrayvision
+    cpus: 2.0
+    mem_limit: 4g
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=10)"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 120s
     # Local Ollama remains optional; the template fallback works without it.
     # The classifier is process-wide: keep a single API worker.
   web:
@@ -20,7 +28,7 @@ services:
     depends_on:
       - api
     ports:
-      - "127.0.0.1:8080:80"
+      - "${MEDVISION_BIND_ADDRESS:-127.0.0.1}:${MEDVISION_PORT:-8080}:80"
 volumes:
   medvision_data:
   medvision_model_cache:

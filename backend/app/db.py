@@ -57,6 +57,19 @@ class ReviewDocument(SQLModel, table=True):
     updated_at: float
 
 
+class StudyDetails(SQLModel, table=True):
+    """Manually entered study context, separate from de-identified image inference."""
+
+    analysis_id: str = Field(primary_key=True)
+    patient_reference: str = ""
+    patient_name: str = ""
+    age: int | None = None
+    sex: str = "Not specified"
+    study_date: str = ""
+    referring_clinician: str = ""
+    clinical_context: str = ""
+
+
 class FeedbackRecord(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     analysis_id: str = Field(index=True)
