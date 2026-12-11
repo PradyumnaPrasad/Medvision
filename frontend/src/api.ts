@@ -7,13 +7,19 @@ import type {
 } from "./types";
 
 const BASE = "/api/v1";
+export const requestHeaders = { "X-Medvision-Request": "1" };
 
 async function handleResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
+    if (response.status === 401 && !response.url.includes("/auth/"))
+      window.dispatchEvent(new Event("medvision-expired"));
     let detail = response.statusText;
     try {
       const body = await response.json();
-      detail = body.detail ?? detail;
+      detail =
+        typeof body.detail === "string"
+          ? body.detail
+          : "Please check the form fields and try again.";
     } catch {
       // response body wasn't JSON; fall back to statusText
     }
@@ -30,7 +36,11 @@ export async function getHealth(): Promise<HealthOut> {
 export async function analyzeImage(file: File): Promise<AnalysisResult> {
   const formData = new FormData();
   formData.append("file", file);
-  const response = await fetch(`${BASE}/analyze`, { method: "POST", body: formData });
+  const response = await fetch(`${BASE}/analyze`, {
+    method: "POST",
+    body: formData,
+    headers: requestHeaders,
+  });
   return handleResponse(response);
 }
 
@@ -60,7 +70,7 @@ export async function submitFeedback(
 ): Promise<FeedbackOut> {
   const response = await fetch(`${BASE}/analyses/${analysisId}/feedback`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { ...requestHeaders, "Content-Type": "application/json" },
     body: JSON.stringify({ node_id: nodeId, verdict, comment }),
   });
   return handleResponse(response);
@@ -73,4 +83,37 @@ export async function getFeedback(analysisId: string): Promise<FeedbackOut[]> {
 
 export function reportPdfUrl(analysisId: string): string {
   return `${BASE}/analyses/${analysisId}/report.pdf`;
+}
+
+export interface Account {
+  id: string;
+  username: string;
+  display_name: string;
+  institution: string;
+  professional_title: string;
+}
+export async function accountRequest<T>(
+  path: string,
+  method = "GET",
+  body?: unknown,
+): Promise<T> {
+  const response = await fetch(`${BASE}${path}`, {
+    method,
+    headers: { ...requestHeaders, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (response.status === 204) return undefined as T;
+  return handleResponse<T>(response);
+}
+export interface Review {
+  analysis_id: string;
+  study_reference: string;
+  clinical_context: string;
+  technique: string;
+  comparison: string;
+  findings: string;
+  impression: string;
+  reviewed_at: number | null;
+  reviewer_name: string;
+  updated_at: number;
 }

@@ -35,18 +35,18 @@ export function SummaryCard({ result }: { result: AnalysisResult }) {
         <a
           href={reportPdfUrl(result.id)}
           download
-          title="Download this analysis as a PDF report"
+          title="Download this analysis as a Detailed reference PDF"
           className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-indigo-700 bg-indigo-50 ring-1 ring-indigo-100 hover:bg-indigo-100 dark:text-indigo-300 dark:bg-indigo-500/10 dark:ring-indigo-500/20 dark:hover:bg-indigo-500/20 transition-colors"
         >
           <DownloadIcon className="w-3.5 h-3.5" />
-          PDF report
+          Detailed reference PDF
         </a>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-slate-100 dark:border-white/10">
         <Stat label="Top diagnosis" value={top?.name ?? "—"} small />
         <Stat
-          label="Confidence"
+          label="Ranking score"
           value={top ? `${(top.score * 100).toFixed(0)}%` : "—"}
           valueClassName="text-indigo-600 dark:text-indigo-400"
         />

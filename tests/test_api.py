@@ -18,7 +18,18 @@ def client():
     from backend.app.main import app
     from medvision.pipeline import get_models
 
-    with TestClient(app) as c:
+    with TestClient(app, headers={"X-Medvision-Request": "1"}) as c:
+        import uuid
+
+        signup = c.post(
+            "/api/v1/auth/signup",
+            json={
+                "username": "api" + uuid.uuid4().hex[:12],
+                "display_name": "API Tester",
+                "password": "test-password-123",
+            },
+        )
+        assert signup.status_code == 201
         # Force the deterministic template report path for API tests: fast and
         # reproducible, independent of whether Ollama happens to be running on the
         # machine these tests execute on. The real LLM path has its own coverage in
@@ -51,6 +62,7 @@ def stored_analysis(client):
                 created_at=result.created_at,
                 result_json=result.model_dump_json(),
                 upload_dir="",
+                owner_id=client.get("/api/v1/auth/me").json()["id"],
             )
         )
         session.commit()

@@ -16,6 +16,7 @@ data/kg/*.pt
 data/models/*
 !data/models/calibration.json
 data/uploads/
+data/preview/
 data/*.db
 *.pt
 *.pth
@@ -34,3 +35,7 @@ frontend/dist/
 
 # notebooks checkpoints
 .ipynb_checkpoints/
+
+# SQLite sidecar files and server backups
+data/*.db-*
+backups/

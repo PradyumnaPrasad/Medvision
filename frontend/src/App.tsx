@@ -21,9 +21,10 @@ import { SystemFooter } from "./components/SystemFooter";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { UploadPanel } from "./components/UploadPanel";
 import type { AnalysisResult, AnalysisSummary, FeedbackVerdict, HealthOut } from "./types";
+import { ReviewEditor } from "./components/ReviewEditor";
 import { useTheme } from "./useTheme";
 
-function App() {
+export function Workspace() {
   const [theme, toggleTheme] = useTheme();
   const [health, setHealth] = useState<HealthOut | null>(null);
   const [result, setResult] = useState<AnalysisResult | null>(null);
@@ -126,7 +127,7 @@ function App() {
             MEDVISION
           </h1>
           <p className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm truncate">
-            Knowledge-graph anchored vision-reasoning framework for explainable clinical diagnosis
+            Your chest X-ray review workspace
           </p>
         </div>
         <ThemeToggle theme={theme} onToggle={toggleTheme} />
@@ -136,6 +137,7 @@ function App() {
         {!error && result && (
           <>
             <SummaryCard result={result} />
+            <ReviewEditor key={result.id} analysisId={result.id} />
             {feedbackError && (
               <div
                 role="alert"
@@ -218,5 +220,3 @@ function App() {
     </div>
   );
 }
-
-export default App;

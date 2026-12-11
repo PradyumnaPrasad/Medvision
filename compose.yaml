@@ -1,0 +1,26 @@
+services:
+  api:
+    build:
+      context: .
+      target: backend
+    restart: unless-stopped
+    environment:
+      MEDVISION_PUBLIC_ORIGIN: ${MEDVISION_PUBLIC_ORIGIN:?Set the public HTTPS origin}
+      MEDVISION_SECURE_COOKIES: "true"
+    volumes:
+      - medvision_data:/app/data
+      - medvision_model_cache:/home/medvision/.torch
+    # Local Ollama remains optional; the template fallback works without it.
+    # The classifier is process-wide: keep a single API worker.
+  web:
+    build:
+      context: .
+      target: web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:8080:80"
+volumes:
+  medvision_data:
+  medvision_model_cache:

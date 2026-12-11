@@ -10,13 +10,15 @@ import time
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, Response
 from PIL import Image, UnidentifiedImageError
 from sqlmodel import Session, select
 from starlette.concurrency import run_in_threadpool
 
-from backend.app.db import AnalysisRecord, FeedbackRecord, get_session
+from backend.app.auth import current_user
+from backend.app.db import AnalysisRecord, FeedbackRecord, User, get_session
+from backend.app.ownership import owned_analysis
 from backend.app.report_pdf import render_report_pdf
 from backend.app.schemas import AnalysisSummary, FeedbackIn, FeedbackOut
 from medvision.config import get_settings
@@ -45,7 +47,7 @@ def _uploads_dir_for(result_id: str) -> Path:
 
 @router.post("/analyze", response_model=AnalysisResult)
 async def analyze_image(
-    file: UploadFile, session: Session = Depends(get_session)
+    file: UploadFile, session: Session = Depends(get_session), user: User = Depends(current_user)
 ) -> AnalysisResult:
     settings = get_settings()
 
@@ -55,7 +57,7 @@ async def analyze_image(
             status_code=400,
             detail=f"Unsupported file type '{suffix}'. Allowed: {settings.api.allowed_extensions}",
         )
-    raw = await file.read()
+    raw = await file.read(settings.api.max_upload_mb * 1024 * 1024 + 1)
     max_bytes = settings.api.max_upload_mb * 1024 * 1024
     if len(raw) > max_bytes:
         raise HTTPException(status_code=413, detail=f"File exceeds {settings.api.max_upload_mb}MB")
@@ -94,6 +96,7 @@ async def analyze_image(
         created_at=result.created_at,
         result_json=result.model_dump_json(),
         upload_dir=str(save_dir),
+        owner_id=user.id,
     )
     session.add(record)
     session.commit()
@@ -103,10 +106,15 @@ async def analyze_image(
 
 @router.get("/analyses", response_model=list[AnalysisSummary])
 def list_analyses(
-    limit: int = 20, session: Session = Depends(get_session)
+    limit: int = Query(default=20, ge=1, le=100),
+    session: Session = Depends(get_session),
+    user: User = Depends(current_user),
 ) -> list[AnalysisSummary]:
     records = session.exec(
-        select(AnalysisRecord).order_by(AnalysisRecord.created_at.desc()).limit(limit)
+        select(AnalysisRecord)
+        .where(AnalysisRecord.owner_id == user.id)
+        .order_by(AnalysisRecord.created_at.desc())
+        .limit(limit)
     ).all()
     summaries = []
     for r in records:
@@ -122,15 +130,18 @@ def list_analyses(
 
 
 @router.get("/analyses/{analysis_id}", response_model=AnalysisResult)
-def get_analysis(analysis_id: str, session: Session = Depends(get_session)) -> AnalysisResult:
-    record = session.get(AnalysisRecord, analysis_id)
-    if record is None:
-        raise HTTPException(status_code=404, detail="Analysis not found")
+def get_analysis(
+    analysis_id: str, record: AnalysisRecord = Depends(owned_analysis)
+) -> AnalysisResult:
     return AnalysisResult.model_validate_json(record.result_json)
 
 
 @router.get("/analyses/{analysis_id}/heatmap/{node_id}.png")
-def get_heatmap(analysis_id: str, node_id: str) -> FileResponse:
+def get_heatmap(
+    analysis_id: str, node_id: str, record: AnalysisRecord = Depends(owned_analysis)
+) -> FileResponse:
+    if not node_id.replace("_", "").isalnum():
+        raise HTTPException(404, "Heatmap not found")
     path = _uploads_dir_for(analysis_id) / f"heatmap_{node_id}.png"
     if not path.exists():
         raise HTTPException(status_code=404, detail="Heatmap not found")
@@ -138,7 +149,9 @@ def get_heatmap(analysis_id: str, node_id: str) -> FileResponse:
 
 
 @router.get("/analyses/{analysis_id}/original.png")
-def get_original(analysis_id: str) -> FileResponse:
+def get_original(
+    analysis_id: str, record: AnalysisRecord = Depends(owned_analysis)
+) -> FileResponse:
     path = _uploads_dir_for(analysis_id) / "original.png"
     if not path.exists():
         raise HTTPException(status_code=404, detail="Original image not found")
@@ -170,16 +183,16 @@ def _latest_feedback(session: Session, analysis_id: str) -> list[FeedbackRecord]
 
 @router.post("/analyses/{analysis_id}/feedback", response_model=FeedbackOut)
 def submit_feedback(
-    analysis_id: str, feedback: FeedbackIn, session: Session = Depends(get_session)
+    analysis_id: str,
+    feedback: FeedbackIn,
+    session: Session = Depends(get_session),
+    analysis: AnalysisRecord = Depends(owned_analysis),
 ) -> FeedbackOut:
     """Record a reviewer verdict on one finding or differential (one verdict per item).
 
     Submitting again for the same item replaces the earlier verdict rather than adding
     a second row, so the stored feedback always reflects the reviewer's latest opinion.
     """
-    analysis = session.get(AnalysisRecord, analysis_id)
-    if analysis is None:
-        raise HTTPException(status_code=404, detail="Analysis not found")
 
     max_chars = get_settings().api.feedback_max_comment_chars
     if feedback.comment is not None and len(feedback.comment) > max_chars:
@@ -220,17 +233,20 @@ def submit_feedback(
 
 
 @router.get("/analyses/{analysis_id}/feedback", response_model=list[FeedbackOut])
-def list_feedback(analysis_id: str, session: Session = Depends(get_session)) -> list[FeedbackOut]:
-    if session.get(AnalysisRecord, analysis_id) is None:
-        raise HTTPException(status_code=404, detail="Analysis not found")
+def list_feedback(
+    analysis_id: str,
+    session: Session = Depends(get_session),
+    record: AnalysisRecord = Depends(owned_analysis),
+) -> list[FeedbackOut]:
     return [_feedback_out(r) for r in _latest_feedback(session, analysis_id)]
 
 
 @router.get("/analyses/{analysis_id}/report.pdf")
-def get_report_pdf(analysis_id: str, session: Session = Depends(get_session)) -> Response:
-    record = session.get(AnalysisRecord, analysis_id)
-    if record is None:
-        raise HTTPException(status_code=404, detail="Analysis not found")
+def get_report_pdf(
+    analysis_id: str,
+    session: Session = Depends(get_session),
+    record: AnalysisRecord = Depends(owned_analysis),
+) -> Response:
     result = AnalysisResult.model_validate_json(record.result_json)
     feedback = [_feedback_out(r) for r in _latest_feedback(session, analysis_id)]
     pdf = render_report_pdf(result, feedback, Path(record.upload_dir))
