@@ -3,9 +3,8 @@
 Pipeline: input quality gate -> classifier -> temperature-scaled calibration ->
 Grad-CAM -> zone localization -> KG differential-diagnosis scoring -> LLM
 narration with a citation verifier (falling back to a deterministic template
-report if the LLM is unavailable or fails verification). This intentionally does
-NOT yet include retrieval (T19-20) — that slots in without changing this module's
-public `analyze()` contract.
+report if the LLM is unavailable or invalid). Optional image-graph retrieval adds
+public reference-case context without changing the diagnosis ranking.
 """
 
 from __future__ import annotations
@@ -27,8 +26,8 @@ from medvision.kg.build import build_graph
 from medvision.kg.graph import KnowledgeGraph
 from medvision.kg.reasoning import score_differentials
 from medvision.qc.ood import InvalidImageError, check_image_quality
-from medvision.reasoning.llm import OllamaClient
 from medvision.reasoning.narrate import narrate
+from medvision.reasoning.providers import ReportClient, create_report_client
 from medvision.reasoning.schema import EvidenceBlock, GroundingResult, LLMReport
 from medvision.reasoning.template import flatten_report
 from medvision.retrieval.search import RetrievalService
@@ -96,6 +95,7 @@ class AnalysisResult(BaseModel):
     differentials: list[DifferentialOut]
     report: LLMReport
     report_source: ReportSource
+    report_provider: str | None = None
     grounding: GroundingResult
     evidence: EvidenceBlock  # id-tagged evidence (F1, D1, K1, ...) that report cites
     report_text: str  # flattened plain-text rendering of `report`, for PDF/back-compat
@@ -110,7 +110,7 @@ class _Models:
     classifier: ChestXrayClassifier
     explainer: GradCamExplainer
     graph: KnowledgeGraph
-    llm_client: OllamaClient
+    llm_client: ReportClient
     calibration: CalibrationData
     retrieval: RetrievalService | None
 
@@ -124,7 +124,7 @@ def get_models() -> _Models:
     from medvision.config import get_labels_map
 
     graph = build_graph(settings.paths.resolve("kg_ontology_dir"), get_labels_map())
-    llm_client = OllamaClient()
+    llm_client = create_report_client()
     calibration = load_calibration(settings.paths.resolve("models_dir") / "calibration.json")
     return _Models(
         classifier=classifier,
@@ -318,6 +318,7 @@ def analyze(
         differentials=differentials,
         report=narration.report,
         report_source=narration.source,
+        report_provider=narration.provider,
         grounding=narration.grounding,
         evidence=narration.evidence,
         report_text=report_text,

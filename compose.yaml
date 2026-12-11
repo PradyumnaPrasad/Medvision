@@ -7,6 +7,17 @@ services:
     environment:
       MEDVISION_PUBLIC_ORIGIN: ${MEDVISION_PUBLIC_ORIGIN:?Set the public origin}
       MEDVISION_SECURE_COOKIES: ${MEDVISION_SECURE_COOKIES:-true}
+      MEDVISION__LLM__BASE_URL: ${MEDVISION__LLM__BASE_URL:-http://ollama:11434}
+      MEDVISION__LLM__MODEL: ${MEDVISION__LLM__MODEL:-gemma3:4b}
+      MEDVISION__LLM__TIMEOUT_S: ${MEDVISION__LLM__TIMEOUT_S:-120}
+      MEDVISION__LLM__MAX_RETRIES: ${MEDVISION__LLM__MAX_RETRIES:-0}
+      MEDVISION__LLM__PROVIDER: ${MEDVISION__LLM__PROVIDER:-ollama}
+      MEDVISION__LLM__GROQ_API_KEY: ${MEDVISION__LLM__GROQ_API_KEY:-}
+      MEDVISION__LLM__GEMINI_API_KEY: ${MEDVISION__LLM__GEMINI_API_KEY:-}
+      MEDVISION__LLM__GROQ_MODEL: ${MEDVISION__LLM__GROQ_MODEL:-openai/gpt-oss-20b}
+      MEDVISION__LLM__GEMINI_MODEL: ${MEDVISION__LLM__GEMINI_MODEL:-gemini-3.5-flash-lite}
+      MEDVISION__LLM__OLLAMA_FALLBACK: ${MEDVISION__LLM__OLLAMA_FALLBACK:-false}
+      ANONYMIZED_TELEMETRY: "False"
     volumes:
       - medvision_data:/app/data
       - medvision_model_cache:/home/medvision/.torchxrayvision
@@ -29,6 +40,21 @@ services:
       - api
     ports:
       - "${MEDVISION_BIND_ADDRESS:-127.0.0.1}:${MEDVISION_PORT:-8080}:80"
+  ollama:
+    image: ${MEDVISION_OLLAMA_IMAGE:-ollama/ollama:latest}
+    profiles: ["llm"]
+    restart: unless-stopped
+    environment:
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_KEEP_ALIVE: "10m"
+      OLLAMA_CONTEXT_LENGTH: "8192"
+    volumes:
+      - medvision_ollama:/root/.ollama
+    cpus: 2.0
+    mem_limit: 6g
+    # Private Compose network only. Never publish the Ollama management API.
 volumes:
   medvision_data:
   medvision_model_cache:
+  medvision_ollama:

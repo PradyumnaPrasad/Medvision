@@ -102,12 +102,9 @@ def test_analyze_without_save_dir_skips_heatmap_files(force_template_report):
     assert all(f.region is not None for f in shown)  # localization doesn't need saving
 
 
-def _ollama_reachable() -> bool:
+def _narration_available() -> bool:
     try:
-        return (
-            httpx.get(get_models().llm_client.base_url + "/api/version", timeout=1.0).status_code
-            == 200
-        )
+        return get_models().llm_client.is_available()
     except httpx.HTTPError:
         return False
 
@@ -117,8 +114,8 @@ def test_analyze_with_real_llm_when_available():
     """Integration check against a real local Ollama server, when one happens to be
     running. Skipped (not failed) when it isn't — CI and other machines shouldn't
     need Ollama installed for the rest of the suite to pass."""
-    if not _ollama_reachable():
-        pytest.skip("Ollama is not reachable on this machine")
+    if not _narration_available():
+        pytest.skip("No narration provider is configured or reachable")
 
     image = Image.open(FIXTURE)
     result = analyze(image, save_dir=None)

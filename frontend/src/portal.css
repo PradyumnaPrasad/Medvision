@@ -44,15 +44,11 @@
   letter-spacing: 0.1em;
 }
 .brand-mark {
-  background: #147d80;
-  color: white;
-  border-radius: 10px;
-  padding: 9px;
   display: inline-flex;
 }
-.brand-mark svg {
-  width: 23px;
-  height: 23px;
+.brand-mark img {
+  width: 42px;
+  height: 42px;
 }
 .brand-dot {
   color: var(--accent);

@@ -56,7 +56,7 @@ export function SummaryCard({ result }: { result: AnalysisResult }) {
           valueClassName={groundingColor(result.grounding.score)}
           icon={<CheckCircleIcon className="w-3.5 h-3.5" />}
         />
-        <Stat label="Report source" value={result.report_source === "llm" ? "LLM" : "Template"} />
+        <Stat label="Report source" value={result.report_source === "llm" ? result.report_provider || "LLM" : "Template"} />
       </div>
     </div>
   );

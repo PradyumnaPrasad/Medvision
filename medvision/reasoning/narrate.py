@@ -13,8 +13,9 @@ from typing import NamedTuple
 from medvision.config import get_settings
 from medvision.kg.graph import KnowledgeGraph
 from medvision.kg.reasoning import DiagnosisScore
-from medvision.reasoning.llm import LlmInvalidResponseError, LlmUnavailableError, OllamaClient
+from medvision.reasoning.llm import LlmInvalidResponseError, LlmUnavailableError
 from medvision.reasoning.prompt import CaseLike, FindingLike, build_evidence_block, build_prompt
+from medvision.reasoning.providers import ReportClient, create_report_client
 from medvision.reasoning.schema import EvidenceBlock, GroundingResult, LLMReport
 from medvision.reasoning.template import build_template_report
 from medvision.reasoning.verifier import feedback_text, verify
@@ -29,20 +30,21 @@ class NarrationResult(NamedTuple):
     grounding: GroundingResult
     source: str  # "llm" | "template"
     evidence: EvidenceBlock
+    provider: str | None = None
 
 
 def narrate(
     findings: list[FindingLike],
     differentials: list[DiagnosisScore],
     graph: KnowledgeGraph,
-    client: OllamaClient | None = None,
+    client: ReportClient | None = None,
     cases: list[CaseLike] | None = None,
 ) -> NarrationResult:
     evidence = build_evidence_block(findings, differentials, graph, cases)
-    client = client or OllamaClient()
+    client = client or create_report_client()
 
     if not client.is_available():
-        logger.info("Ollama unavailable; using template report.")
+        logger.info("Narration service unavailable; using template report.")
         return NarrationResult(
             build_template_report(evidence), _TEMPLATE_GROUNDING, "template", evidence
         )
@@ -50,6 +52,7 @@ def narrate(
     threshold = get_settings().llm.grounding_regenerate_threshold
     try:
         report = client.generate_report(build_prompt(evidence))
+        provider = getattr(client, "last_provider", "Ollama")
         grounding = verify(report, evidence, graph)
 
         if grounding.score < threshold:
@@ -59,8 +62,9 @@ def narrate(
             grounding2 = verify(report2, evidence, graph)
             if grounding2.score > grounding.score:
                 report, grounding = report2, grounding2
+                provider = getattr(client, "last_provider", "Ollama")
 
-        return NarrationResult(report, grounding, "llm", evidence)
+        return NarrationResult(report, grounding, "llm", evidence, provider)
     except (LlmUnavailableError, LlmInvalidResponseError) as exc:
         logger.warning("LLM narration failed (%s); falling back to template report.", exc)
         return NarrationResult(

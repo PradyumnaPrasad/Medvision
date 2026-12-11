@@ -29,6 +29,7 @@ API = "https://datasets-server.huggingface.co"
 SPLITS = ("train", "validation", "test")
 PAGE = 100
 WORKERS = 12
+PAGE_WORKERS = 4
 RETRIES = 6
 OUT_DIR = Path(__file__).resolve().parent.parent / "data" / "raw" / "nih"
 
@@ -80,17 +81,18 @@ def main() -> None:
             (OUT_DIR / "label_names.json").write_text(json.dumps(names))
 
         records, jobs = [], []
-        offset = 0
-        page = first
-        while offset < total:
-            if offset:
-                page = _rows(split, offset)
-            for item in page["rows"]:
-                idx = item["row_idx"]
-                dest = split_dir / f"{idx:05d}.jpg"
-                records.append({"idx": idx, "labels": item["row"]["labels"]})
-                jobs.append((item["row"]["image"]["src"], dest))
-            offset += PAGE
+        with ThreadPoolExecutor(max_workers=PAGE_WORKERS) as pages:
+            pending = pages.map(lambda offset: _rows(split, offset), range(PAGE, total, PAGE))
+            # Ordered map preserves the original split order while fetching pages concurrently.
+            from itertools import chain
+
+            for page in chain([first], pending):
+                for item in page["rows"]:
+                    idx = item["row_idx"]
+                    dest = split_dir / f"{idx:05d}.jpg"
+                    records.append({"idx": idx, "labels": item["row"]["labels"]})
+                    jobs.append((item["row"]["image"]["src"], dest))
+                logger.info("%s: metadata %d/%d", split, len(records), total)
         (OUT_DIR / f"{split}.json").write_text(json.dumps(records))
 
         done = 0

@@ -121,6 +121,7 @@ export interface AnalysisResult {
   differentials: DifferentialOut[];
   report: LLMReport;
   report_source: ReportSource;
+  report_provider?: string | null;
   grounding: GroundingResult;
   evidence: EvidenceBlock;
   report_text: string;

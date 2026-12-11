@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -84,6 +84,16 @@ class LlmConfig(BaseModel):
     timeout_s: int = 60
     max_retries: int = 2
     grounding_regenerate_threshold: float = 0.8
+    num_ctx: int = 8192
+    num_predict: int = 2048
+    num_thread: int = 2
+    keep_alive: str = "10m"
+    groq_api_key: SecretStr = SecretStr("")
+    gemini_api_key: SecretStr = SecretStr("")
+    groq_model: str = "openai/gpt-oss-20b"
+    gemini_model: str = "gemini-3.5-flash-lite"
+    hosted_timeout_s: int = 40
+    ollama_fallback: bool = False
 
 
 class ApiConfig(BaseModel):
@@ -130,7 +140,19 @@ class AlignConfig(BaseModel):
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="MEDVISION__", env_nested_delimiter="__")
+    model_config = SettingsConfigDict(
+        env_prefix="MEDVISION__",
+        env_nested_delimiter="__",
+        env_file=REPO_ROOT / ".env",
+        extra="ignore",
+    )
+
+    @classmethod
+    def settings_customise_sources(
+        cls, settings_cls, init_settings, env_settings, dotenv_settings, file_secret_settings
+    ):
+        # YAML values enter through __init__; deployment environment must win.
+        return env_settings, dotenv_settings, init_settings, file_secret_settings
 
     paths: PathsConfig = PathsConfig()
     device: DeviceConfig = DeviceConfig()

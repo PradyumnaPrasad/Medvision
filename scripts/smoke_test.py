@@ -21,6 +21,8 @@ def main() -> None:
     parser.add_argument("--base", required=True)
     parser.add_argument("--username", required=True)
     parser.add_argument("--create-first", action="store_true")
+    parser.add_argument("--require-llm", action="store_true")
+    parser.add_argument("--require-retrieval", action="store_true")
     parser.add_argument("--image", default="tests/fixtures/sample_cxr.png")
     args = parser.parse_args()
     password = getpass.getpass("Account password: ")
@@ -59,6 +61,18 @@ def main() -> None:
         aid = result["id"]
         base = f"/api/v1/analyses/{aid}"
         assert result["findings"] and result["report"]
+        if args.require_llm:
+            assert result["report_source"] == "llm", "Narration fell back to a template"
+        if args.require_retrieval:
+            assert (result.get("retrieval") or {}).get("similar_cases"), "Missing similar cases"
+            assert result["retrieval"]["node_hints"], "Missing aligned node hints"
+            assert result["evidence"]["cases"], "Reference cases missing from narration evidence"
+        print(
+            f"Report source: {result['report_source']}; "
+            f"retrieval: {bool(result.get('retrieval'))}; "
+            f"grounding: {result['grounding']['score']:.2f}",
+            flush=True,
+        )
         assert a.get(base + "/original.png").status_code == 200
         heatmap = next((f["node_id"] for f in result["findings"] if f.get("heatmap_path")), None)
         if heatmap:

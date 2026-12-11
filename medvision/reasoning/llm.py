@@ -45,6 +45,13 @@ class OllamaClient:
         self.temperature = temperature if temperature is not None else settings.temperature
         self.timeout_s = timeout_s if timeout_s is not None else settings.timeout_s
         self.max_retries = max_retries if max_retries is not None else settings.max_retries
+        self.options = {
+            "temperature": self.temperature,
+            "num_ctx": settings.num_ctx,
+            "num_predict": settings.num_predict,
+            "num_thread": settings.num_thread,
+        }
+        self.keep_alive = settings.keep_alive
 
     def is_available(self) -> bool:
         try:
@@ -65,7 +72,8 @@ class OllamaClient:
             "prompt": prompt,
             "format": schema,
             "stream": False,
-            "options": {"temperature": self.temperature},
+            "options": self.options,
+            "keep_alive": self.keep_alive,
         }
 
         last_error: Exception | None = None

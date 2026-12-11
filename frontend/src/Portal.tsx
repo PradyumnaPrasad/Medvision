@@ -3,7 +3,6 @@ import type { FormEvent } from "react";
 import { Workspace } from "./App";
 import { accountRequest } from "./api";
 import type { Account } from "./api";
-import { LogoMarkIcon } from "./components/icons";
 import { ThemeToggle } from "./components/ThemeToggle";
 import { useTheme } from "./useTheme";
 import "./portal.css";
@@ -68,7 +67,7 @@ export default function Portal() {
           aria-label="Medvision home"
         >
           <span className="brand-mark">
-            <LogoMarkIcon />
+            <img src="/favicon.svg" alt="" width="42" height="42" />
           </span>
           MEDVISION<span className="brand-dot">.</span>
         </button>

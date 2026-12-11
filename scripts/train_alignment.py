@@ -6,10 +6,12 @@ Usage: uv run python scripts/train_alignment.py   (after scripts/extract_feature
 
 from __future__ import annotations
 
+import argparse
 import dataclasses
 import json
 import logging
 from datetime import UTC, datetime
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -58,6 +60,9 @@ def fmt(x: float) -> str:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--report-dir", type=Path, default=REPO_ROOT / "reports")
+    args = parser.parse_args()
     settings = get_settings()
     cfg = settings.align
     labels_map = get_labels_map()
@@ -230,7 +235,8 @@ def main() -> None:
         "interpretation lives in `reports/alignment_notes.md`.",
         "",
     ]
-    out = REPO_ROOT / "reports"
+    out = args.report_dir
+    out.mkdir(parents=True, exist_ok=True)
     (out / "alignment_eval.md").write_text("\n".join(lines))
     (out / "alignment_eval.json").write_text(
         json.dumps(
@@ -246,7 +252,7 @@ def main() -> None:
             default=float,
         )
     )
-    logger.info("Wrote reports/alignment_eval.md")
+    logger.info("Wrote %s", out / "alignment_eval.md")
 
 
 if __name__ == "__main__":

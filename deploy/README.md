@@ -77,6 +77,58 @@ Tests: `uv run pytest -q -m "not slow"`; API pipeline integration tests are tagg
 `slow` and may need downloaded weights. Frontend: `npm run build` and `npm run lint`.
 Docker/VPS validation must be run on the target server before claiming deployment.
 
+## Optional local LLM and similar-case retrieval
+
+For hosted narration, set `MEDVISION__LLM__PROVIDER=hosted` and provide
+`MEDVISION__LLM__GROQ_API_KEY` and `MEDVISION__LLM__GEMINI_API_KEY` in the
+server-only runtime environment. Groq (`openai/gpt-oss-20b`) is tried first;
+Gemini (`gemini-3.5-flash-lite`) handles service errors, timeouts and invalid
+responses. Both model names can be overridden. Each response is schema-validated
+and passes through the existing citation/claim verifier. If both services fail,
+the deterministic template keeps the workflow usable. The report source card
+identifies which provider produced the accepted narration.
+
+Only derived findings, graph facts and public reference labels are sent over
+HTTPS to these providers. X-ray images and patient/study intake are not sent.
+Keep API keys out of Git and frontend environment variables. Local development
+reads the same nested settings from the ignored `.env` file. Unit tests mock
+provider requests; the live smoke test validates the real integration.
+
+The local Ollama service below is optional when using hosted narration. Leave
+it stopped to avoid occupying approximately 4 GB of RAM. To use it as a third
+fallback, explicitly set `MEDVISION__LLM__OLLAMA_FALLBACK=true` and start it.
+
+Start the isolated Ollama service with
+`docker compose --profile llm up -d ollama`. It has no published host port, a
+separate model volume, a 6 GB memory ceiling and one request at a time. Download
+the configured model with `docker compose exec ollama ollama pull gemma3:4b`.
+For reproducible deployments set `MEDVISION_OLLAMA_IMAGE` to the pulled image's
+repository digest in the server environment file. The API uses the private
+`http://ollama:11434` endpoint; it does not use any host-wide Ollama installation.
+CPU generation can be substantially slower than template reports. Timeouts and
+invalid output still trigger the fallback, which is explicitly labeled in the UI.
+
+The API accepts nested `MEDVISION__LLM__*` environment overrides, including model,
+URL, timeout, output/context limits and CPU thread count. The YAML supplies defaults;
+environment values take precedence. Patient/study metadata is never included in
+the narration prompt.
+
+Retrieval needs `data/models/alignment.pt` and a populated `data/chroma` index;
+source code and historical evaluation reports alone cannot enable it. Rebuild
+using the four commands in `scripts/build_alignment.sh`, using the existing
+frozen classifier. This trains the small alignment model, not the image classifier.
+Copy the resulting checkpoint and index into the persistent data volume, with
+ownership 10001:10001, then restart the API. Only public reference embeddings and
+labels are indexed; private uploaded studies are not added to that index.
+Preserve evaluation provenance when rebuilding and do not describe old metrics
+as measurements of a newly trained checkpoint.
+
+Check `/api/v1/health` for `retrieval_ready: true`. Run
+`python -m scripts.smoke_test --base YOUR_URL --username YOUR_USER --require-llm --require-retrieval`
+to require an actual LLM report and nonempty case/node retrieval in a fresh analysis.
+Existing saved analyses keep the report and retrieval results from when they ran;
+upload a new study to exercise newly enabled services.
+
 ## HTTP testing on port 7000
 
 For a temporary public-IP demo, put the following in a server-only environment
