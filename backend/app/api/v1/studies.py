@@ -1,6 +1,6 @@
 """Account-scoped patient/study context. Never sent to the vision model or LLM."""
 
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends
@@ -11,6 +11,13 @@ from backend.app.db import AnalysisRecord, ReviewDocument, StudyDetails, get_ses
 from backend.app.ownership import owned_analysis
 
 router = APIRouter(tags=["study context"])
+
+
+def latest_study_date(now: datetime | None = None) -> date:
+    # A date-only field has no timezone. Accept the current calendar date in
+    # every client timezone (up to UTC+14), including clients already past midnight.
+    # The browser additionally checks against its own local date.
+    return ((now or datetime.now(UTC)) + timedelta(hours=14)).date()
 
 
 class StudyIn(BaseModel):
@@ -40,7 +47,7 @@ class StudyIn(BaseModel):
     @field_validator("study_date")
     @classmethod
     def valid_date(cls, value: date | None) -> date | None:
-        if value and value > date.today():
+        if value and value > latest_study_date():
             raise ValueError("Study date cannot be in the future")
         return value
 

@@ -2,12 +2,13 @@
 
 import io
 import json
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from PIL import Image
 from pypdf import PdfReader
 
+from backend.app.api.v1.studies import StudyIn, latest_study_date
 from tests.test_accounts import accounts as accounts
 from tests.test_report_pdf import make_result
 
@@ -70,12 +71,23 @@ def test_study_isolation_and_review_invalidation(accounts):
         {"age": 131},
         {"patient_reference": " "},
         {"sex": "invalid"},
-        {"study_date": (date.today() + timedelta(days=1)).isoformat()},
+        {"study_date": (latest_study_date() + timedelta(days=1)).isoformat()},
     ],
 )
 def test_study_validation(accounts, change):
     a, _, _, aid = accounts
     assert a.put(f"/api/v1/analyses/{aid}/study", json={**DETAILS, **change}).status_code == 422
+
+
+def test_calendar_date_can_be_ahead_of_server_utc(monkeypatch):
+    from backend.app.api.v1 import studies
+
+    utc_evening = datetime(2026, 12, 11, 18, 45, tzinfo=UTC)
+    assert latest_study_date(utc_evening) == date(2026, 12, 12)
+    monkeypatch.setattr(studies, "latest_study_date", lambda: latest_study_date(utc_evening))
+    assert StudyIn(patient_reference="DEMO", study_date="2026-12-12").study_date == date(
+        2026, 12, 12
+    )
 
 
 def test_upload_study_context_not_passed_to_inference(accounts, monkeypatch, tmp_path):

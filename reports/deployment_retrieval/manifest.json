@@ -1,0 +1,21 @@
+{
+  "verified_at_utc": "2026-12-11T18:52:08.079625+00:00",
+  "build_source_revision": "237e0a5924f38fc79b7a1ff76e2282539a3d5687",
+  "dataset": "Sohaibsoussi/NIH-Chest-X-ray-dataset-small",
+  "classifier": "densenet121-res224-all",
+  "classifier_training": "Existing pretrained weights; not retrained",
+  "torch_version": "2.14.0+cpu",
+  "checkpoint_sha256": "a9a142937cface2b899e0885a9cc89dfc7b79fb12e2bab6bee6375193e2d80a4",
+  "feature_cache_sha256": "e3bdc1e94052ca00252911d97667fb8b42fe7b73c00328a9732521b67418bb26",
+  "reference_cases": 7335,
+  "indexed_finding_nodes": 15,
+  "deployment_index_splits": [
+    "train",
+    "validation",
+    "test"
+  ],
+  "evaluation_index_split": "train only; queries from held-out test split",
+  "evaluation_report": "preview/retrieval-evaluation/alignment_eval.md",
+  "self_query_similarity": 0.9999999403953552,
+  "private_patient_studies_indexed": false
+}
