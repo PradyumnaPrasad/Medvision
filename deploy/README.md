@@ -79,34 +79,37 @@ Docker/VPS validation must be run on the target server before claiming deploymen
 
 ## Optional local LLM and similar-case retrieval
 
-For hosted narration, set `MEDVISION__LLM__PROVIDER=hosted` and provide
-`MEDVISION__LLM__GROQ_API_KEY` and `MEDVISION__LLM__GEMINI_API_KEY` in the
-server-only runtime environment. Groq (`openai/gpt-oss-20b`) is tried first;
-Gemini (`gemini-3.5-flash-lite`) handles service errors, timeouts and invalid
-responses. Both model names can be overridden. Each response is schema-validated
-and passes through the existing citation/claim verifier. If both services fail,
-the deterministic template keeps the workflow usable. The report source card
-identifies which provider produced the accepted narration.
+Narration uses only a locally downloaded Meta Llama model through Ollama. There
+are no hosted provider clients, API keys or external narration fallbacks. A
+validated deterministic template is used if local generation fails.
 
-Only derived findings, graph facts and public reference labels are sent over
-HTTPS to these providers. X-ray images and patient/study intake are not sent.
-Keep API keys out of Git and frontend environment variables. Local development
-reads the same nested settings from the ignored `.env` file. Unit tests mock
-provider requests; the live smoke test validates the real integration.
+Start the isolated service with `docker compose --profile llm up -d ollama`.
+It has no published host port, uses an internal-only Docker network without
+Internet routing, and sets `OLLAMA_NO_CLOUD=1`. The API connects to
+`http://ollama:11434`; no host-wide Ollama installation is used.
 
-The local Ollama service below is optional when using hosted narration. Leave
-it stopped to avoid occupying approximately 4 GB of RAM. To use it as a third
-fallback, explicitly set `MEDVISION__LLM__OLLAMA_FALLBACK=true` and start it.
+Before starting it, provision the model volume using a temporary download-only
+container (no patient data is mounted). For the `medvision7000` project:
 
-Start the isolated Ollama service with
-`docker compose --profile llm up -d ollama`. It has no published host port, a
-separate model volume, a 6 GB memory ceiling and one request at a time. Download
-the configured model with `docker compose exec ollama ollama pull gemma3:4b`.
-For reproducible deployments set `MEDVISION_OLLAMA_IMAGE` to the pulled image's
-repository digest in the server environment file. The API uses the private
-`http://ollama:11434` endpoint; it does not use any host-wide Ollama installation.
-CPU generation can be substantially slower than template reports. Timeouts and
-invalid output still trigger the fallback, which is explicitly labeled in the UI.
+```sh
+docker volume create medvision7000_medvision_ollama
+docker run --rm --name medvision7000-model-download \
+  -e OLLAMA_NO_CLOUD=1 -v medvision7000_medvision_ollama:/root/.ollama \
+  --entrypoint /bin/sh ollama/ollama:latest -c \
+  'ollama serve & until ollama list >/dev/null 2>&1; do sleep 1; done; ollama pull llama3.2:3b'
+```
+
+Use the same image digest for download and inference; set `MEDVISION_OLLAMA_IMAGE`
+to that digest in the server-only runtime environment. Set
+`MEDVISION__LLM__MODEL=llama3.2:3b`, `MEDVISION__LLM__TIMEOUT_S=120` and
+`MEDVISION__LLM__MAX_RETRIES=0`. CPU generation is slower than hosted inference.
+The source card identifies the actual local model; archived analyses retain their
+original provenance and must be rerun to obtain locally generated narration.
+
+On a development workstation, run Ollama with `OLLAMA_NO_CLOUD=1`, download
+`llama3.2:3b`, and use `http://127.0.0.1:11434`. Localhost and the private Compose
+hostname `ollama` are the only accepted narration endpoints. Cloud model names,
+external endpoints and models with remote forwarding metadata are rejected.
 
 The API accepts nested `MEDVISION__LLM__*` environment overrides, including model,
 URL, timeout, output/context limits and CPU thread count. The YAML supplies defaults;

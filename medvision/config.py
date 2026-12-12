@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, SecretStr
+from pydantic import BaseModel
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -77,24 +77,17 @@ class RetrievalConfig(BaseModel):
 
 
 class LlmConfig(BaseModel):
-    provider: Literal["ollama", "hosted"] = "ollama"
+    provider: Literal["ollama"] = "ollama"
     base_url: str = "http://127.0.0.1:11434"
-    model: str = "gemma3:4b"
+    model: str = "llama3.2:3b"
     temperature: float = 0.1
-    timeout_s: int = 60
-    max_retries: int = 2
+    timeout_s: int = 120
+    max_retries: int = 0
     grounding_regenerate_threshold: float = 0.8
     num_ctx: int = 8192
     num_predict: int = 2048
     num_thread: int = 2
     keep_alive: str = "10m"
-    groq_api_key: SecretStr = SecretStr("")
-    gemini_api_key: SecretStr = SecretStr("")
-    groq_model: str = "openai/gpt-oss-20b"
-    gemini_model: str = "gemini-3.5-flash-lite"
-    hosted_timeout_s: int = 40
-    hosted_max_tokens: int = 4096
-    ollama_fallback: bool = False
 
 
 class ApiConfig(BaseModel):

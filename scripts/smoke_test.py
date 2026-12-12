@@ -66,6 +66,7 @@ def main() -> None:
         assert result["grounding"]["checked_statements"] > 0
         if args.require_llm:
             assert result["report_source"] == "llm", "Narration fell back to a template"
+            assert result["report_provider"].startswith("Local Llama"), "Nonlocal narration"
         if args.require_retrieval:
             assert (result.get("retrieval") or {}).get("similar_cases"), "Missing similar cases"
             assert result["retrieval"]["node_hints"], "Missing aligned node hints"

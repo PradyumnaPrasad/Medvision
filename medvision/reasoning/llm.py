@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+from urllib.parse import urlsplit
 
 import httpx
 from pydantic import ValidationError
@@ -42,6 +43,17 @@ class OllamaClient:
         settings = get_settings().llm
         self.base_url = (base_url or settings.base_url).rstrip("/")
         self.model = model or settings.model
+        endpoint = urlsplit(self.base_url)
+        if (
+            endpoint.scheme != "http"
+            or endpoint.hostname not in {"localhost", "127.0.0.1", "::1", "ollama"}
+            or endpoint.username or endpoint.password or endpoint.query or endpoint.fragment
+            or endpoint.path not in {"", "/"}
+        ):
+            raise ValueError("Narration requires localhost or the private Ollama service.")
+        if not self.model.startswith("llama") or any(x in self.model for x in ("cloud", "/")):
+            raise ValueError("Narration requires a locally downloaded Llama model.")
+        self.last_provider = f"Local Llama ({self.model})"
         self.temperature = temperature if temperature is not None else settings.temperature
         self.timeout_s = timeout_s if timeout_s is not None else settings.timeout_s
         self.max_retries = max_retries if max_retries is not None else settings.max_retries
@@ -53,11 +65,28 @@ class OllamaClient:
         }
         self.keep_alive = settings.keep_alive
 
+    def _ensure_local_model(self) -> None:
+        """Reject forwarding stubs before sending any evidence prompt."""
+        try:
+            response = httpx.post(
+                f"{self.base_url}/api/show", json={"model": self.model}, timeout=5.0,
+                trust_env=False, follow_redirects=False,
+            )
+            response.raise_for_status()
+            info = response.json()
+            if (
+                info.get("remote_model") or info.get("remote_host")
+                or info.get("details", {}).get("family") != "llama"
+            ):
+                raise LlmUnavailableError("Only local Llama weights are permitted.")
+        except (httpx.HTTPError, ValueError, TypeError, AttributeError) as exc:
+            raise LlmUnavailableError("Local Llama model is unavailable.") from exc
+
     def is_available(self) -> bool:
         try:
-            response = httpx.get(f"{self.base_url}/api/version", timeout=2.0)
-            return response.status_code == 200
-        except httpx.HTTPError:
+            self._ensure_local_model()
+            return True
+        except LlmUnavailableError:
             return False
 
     def generate_report(self, prompt: str) -> LLMReport:
@@ -66,6 +95,7 @@ class OllamaClient:
         Raises LlmUnavailableError if the server can't be reached at all, or
         LlmInvalidResponseError if every attempt returned unparseable/invalid output.
         """
+        self._ensure_local_model()
         schema = LLMReport.model_json_schema()
         payload = {
             "model": self.model,
@@ -80,19 +110,20 @@ class OllamaClient:
         for attempt in range(1, self.max_retries + 2):  # first try + max_retries retries
             try:
                 response = httpx.post(
-                    f"{self.base_url}/api/generate", json=payload, timeout=self.timeout_s
+                    f"{self.base_url}/api/generate", json=payload, timeout=self.timeout_s,
+                    trust_env=False, follow_redirects=False,
                 )
                 response.raise_for_status()
             except httpx.HTTPError as exc:
                 raise LlmUnavailableError(f"Could not reach Ollama at {self.base_url}") from exc
 
-            raw_text = response.json().get("response", "")
             try:
+                raw_text = response.json().get("response", "")
                 parsed = json.loads(raw_text)
                 return LLMReport.model_validate(parsed)
-            except (json.JSONDecodeError, ValidationError) as exc:
+            except (ValueError, ValidationError, TypeError, AttributeError) as exc:
                 last_error = exc
-                logger.warning("Ollama attempt %d produced invalid output: %s", attempt, exc)
+                logger.warning("Ollama attempt %d produced invalid structured output.", attempt)
 
         raise LlmInvalidResponseError(
             f"Ollama returned invalid output after {self.max_retries + 1} attempts"

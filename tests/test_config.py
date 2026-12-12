@@ -21,14 +21,14 @@ def test_get_device_returns_valid_choice():
 
 
 def test_nested_environment_overrides_yaml(monkeypatch):
-    monkeypatch.setenv("MEDVISION__LLM__BASE_URL", "http://private-llm:11434")
+    monkeypatch.setenv("MEDVISION__LLM__BASE_URL", "http://ollama:11434")
     monkeypatch.setenv("MEDVISION__LLM__TIMEOUT_S", "120")
     get_settings.cache_clear()
     try:
         settings = get_settings()
-        assert settings.llm.base_url == "http://private-llm:11434"
+        assert settings.llm.base_url == "http://ollama:11434"
         assert settings.llm.timeout_s == 120
-        assert settings.llm.model == "gemma3:4b"
+        assert settings.llm.model == "llama3.2:3b"
         assert settings.vision.weights == "densenet121-res224-all"
     finally:
         get_settings.cache_clear()

@@ -263,9 +263,12 @@ def _valid_llm_report_json() -> str:
 
 def test_ollama_client_parses_valid_response(monkeypatch):
     monkeypatch.setattr(
-        httpx, "post", lambda *a, **k: _FakeResponse({"response": _valid_llm_report_json()})
+        httpx, "post", lambda url, **k: _FakeResponse(
+            {"details": {"family": "llama"}} if url.endswith("/show")
+            else {"response": _valid_llm_report_json()}
+        )
     )
-    client = OllamaClient(base_url="http://fake", model="test-model", max_retries=0)
+    client = OllamaClient(base_url="http://127.0.0.1:11434", model="llama3.2:3b", max_retries=0)
     report = client.generate_report("some prompt")
     assert report.differentials[0].diagnosis == "Pneumonia"
 
@@ -275,7 +278,7 @@ def test_ollama_client_raises_on_connection_error(monkeypatch):
         raise httpx.ConnectError("refused")
 
     monkeypatch.setattr(httpx, "post", _raise)
-    client = OllamaClient(base_url="http://fake", model="test-model", max_retries=0)
+    client = OllamaClient(base_url="http://127.0.0.1:11434", model="llama3.2:3b", max_retries=0)
     with pytest.raises(LlmUnavailableError):
         client.generate_report("prompt")
 
@@ -283,26 +286,30 @@ def test_ollama_client_raises_on_connection_error(monkeypatch):
 def test_ollama_client_raises_after_retries_on_bad_json(monkeypatch):
     calls = {"n": 0}
 
-    def _post(*a, **k):
+    def _post(url, **k):
+        if url.endswith("/show"):
+            return _FakeResponse({"details": {"family": "llama"}})
         calls["n"] += 1
         return _FakeResponse({"response": "not json"})
 
     monkeypatch.setattr(httpx, "post", _post)
-    client = OllamaClient(base_url="http://fake", model="test-model", max_retries=1)
+    client = OllamaClient(base_url="http://127.0.0.1:11434", model="llama3.2:3b", max_retries=1)
     with pytest.raises(LlmInvalidResponseError):
         client.generate_report("prompt")
     assert calls["n"] == 2  # first try + 1 retry
 
 
 def test_ollama_client_is_available(monkeypatch):
-    monkeypatch.setattr(httpx, "get", lambda *a, **k: _FakeResponse({}, status_code=200))
-    assert OllamaClient(base_url="http://fake").is_available() is True
+    monkeypatch.setattr(
+        httpx, "post", lambda *a, **k: _FakeResponse({"details": {"family": "llama"}})
+    )
+    assert OllamaClient(base_url="http://127.0.0.1:11434").is_available() is True
 
     def _raise(*a, **k):
         raise httpx.ConnectError("refused")
 
-    monkeypatch.setattr(httpx, "get", _raise)
-    assert OllamaClient(base_url="http://fake").is_available() is False
+    monkeypatch.setattr(httpx, "post", _raise)
+    assert OllamaClient(base_url="http://127.0.0.1:11434").is_available() is False
 
 
 # ---------- narrate() orchestration ----------
@@ -400,3 +407,37 @@ def test_empty_template_does_not_receive_perfect_grounding():
     assert result.grounding.score == 0
     assert result.grounding.checked_statements == 0
     assert result.grounding.supported_statements == 0
+
+
+@pytest.mark.parametrize("url", ["https://example.com", "http://example.com", "http://localhost@evil.test"])
+def test_external_narration_endpoints_are_rejected(url):
+    with pytest.raises(ValueError, match="localhost"):
+        OllamaClient(base_url=url)
+
+
+@pytest.mark.parametrize("model", ["llama3.2:cloud", "remote/llama3.2", "other-model"])
+def test_nonlocal_or_nonllama_models_are_rejected(model):
+    with pytest.raises(ValueError, match="locally downloaded Llama"):
+        OllamaClient(model=model)
+
+
+@pytest.mark.parametrize("metadata", [
+    {"remote_model": "some-model", "details": {"family": "llama"}},
+    {"remote_host": "https://example.com", "details": {"family": "llama"}},
+    {"details": {"family": "other"}},
+])
+def test_forwarding_models_never_receive_evidence(monkeypatch, metadata):
+    calls = []
+
+    def post(url, **kwargs):
+        calls.append(url)
+        assert kwargs["trust_env"] is False and kwargs["follow_redirects"] is False
+        assert "prompt" not in kwargs["json"]
+        return _FakeResponse(metadata)
+
+    monkeypatch.setattr(httpx, "post", post)
+    client = OllamaClient()
+    assert not client.is_available()
+    with pytest.raises(LlmUnavailableError):
+        client.generate_report("private evidence must never be sent")
+    assert all(url.endswith("/api/show") for url in calls)

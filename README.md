@@ -26,6 +26,15 @@ cookie sessions. Images, analyses, feedback and PDF exports are account-scoped.
 The concise PDF is an editable, reviewed research draft; the detailed evidence
 PDF remains available separately. Registration does not verify credentials.
 
+## Local-only narration
+
+Report narration uses Meta Llama 3.2 through Ollama, with downloaded weights and
+cloud features disabled. No hosted narration clients or API credentials are used.
+The VPS runs Ollama on a private internal Docker network without Internet routing;
+only the API can reach it. Missing or failed local inference uses the deterministic
+local template. Archived report provenance is preserved; upload a new study to
+exercise the current model. See the deployment guide for model provisioning.
+
 ## Report preparation and score interpretation
 
 The concise editor carries the saved patient reference and clinical context into
