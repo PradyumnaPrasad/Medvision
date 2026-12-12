@@ -48,12 +48,13 @@ function EvidencePath({
 }
 
 interface PanelProps {
+  rankingMethod?: string;
   differentials: DifferentialOut[];
   feedback: Record<string, FeedbackVerdict>;
   onFeedback: (nodeId: string, verdict: FeedbackVerdict) => void;
 }
 
-export function DifferentialsPanel({ differentials, feedback, onFeedback }: PanelProps) {
+export function DifferentialsPanel({ differentials, feedback, onFeedback, rankingMethod }: PanelProps) {
   const [expanded, setExpanded] = useState<string | null>(differentials[0]?.node_id ?? null);
 
   if (differentials.length === 0) {
@@ -71,6 +72,11 @@ export function DifferentialsPanel({ differentials, feedback, onFeedback }: Pane
         Differential diagnoses
         <span className="text-slate-400 font-normal text-xs">(knowledge-graph reasoning)</span>
       </div>
+      <p className="px-4 py-2 text-xs text-slate-500 dark:text-slate-400">
+        {rankingMethod === "positive_evidence_share"
+          ? "Shares use positive evidence across all candidates, including those below this list. Not diagnostic confidence."
+          : "Archived max-relative ranking. Percentages are omitted because the top candidate was always scaled to 100%."}
+      </p>
       <div className="divide-y divide-slate-50 dark:divide-white/5">
         {differentials.map((d, i) => {
           const isOpen = expanded === d.node_id;
@@ -100,7 +106,7 @@ export function DifferentialsPanel({ differentials, feedback, onFeedback }: Pane
                   />
                 </div>
                 <span className="text-slate-500 text-xs w-10 text-right tabular-nums">
-                  {(d.score * 100).toFixed(0)}%
+                  {rankingMethod === "positive_evidence_share" ? `${(d.score * 100).toFixed(1)}% share` : `Rank ${i + 1}`}
                 </span>
                 <ChevronDownIcon
                   className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isOpen ? "rotate-180" : ""}`}

@@ -13,7 +13,7 @@ function resolveEvidenceLabel(id: string, evidence: EvidenceBlock): string {
   }
   const differential = evidence.differentials.find((d) => d.id === id);
   if (differential) {
-    return `${id}: ${differential.name} (score=${(differential.score * 100).toFixed(0)}%)`;
+    return `${id}: ${differential.name} (graph score ${differential.score.toFixed(3)}; not diagnostic confidence)`;
   }
   const fact = evidence.kg_facts.find((k) => k.id === id);
   if (fact) return `${id}: ${fact.text}`;

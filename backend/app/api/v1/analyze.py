@@ -21,6 +21,7 @@ from backend.app.api.v1.studies import StudyIn
 from backend.app.auth import current_user
 from backend.app.db import AnalysisRecord, FeedbackRecord, StudyDetails, User, get_session
 from backend.app.ownership import owned_analysis
+from backend.app.presentation import stored_analysis
 from backend.app.report_pdf import render_report_pdf
 from backend.app.schemas import AnalysisSummary, FeedbackIn, FeedbackOut
 from medvision.config import get_settings
@@ -155,7 +156,7 @@ def list_analyses(
 def get_analysis(
     analysis_id: str, record: AnalysisRecord = Depends(owned_analysis)
 ) -> AnalysisResult:
-    return AnalysisResult.model_validate_json(record.result_json)
+    return stored_analysis(record)
 
 
 @router.get("/analyses/{analysis_id}/heatmap/{node_id}.png")
@@ -269,7 +270,7 @@ def get_report_pdf(
     session: Session = Depends(get_session),
     record: AnalysisRecord = Depends(owned_analysis),
 ) -> Response:
-    result = AnalysisResult.model_validate_json(record.result_json)
+    result = stored_analysis(record)
     feedback = [_feedback_out(r) for r in _latest_feedback(session, analysis_id)]
     pdf = render_report_pdf(
         result, feedback, Path(record.upload_dir), session.get(StudyDetails, record.id)

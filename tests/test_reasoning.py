@@ -39,9 +39,10 @@ def test_known_toy_scores():
     by_id = {r.node_id: r for r in results}
     assert by_id["D_Y"].raw_score == pytest.approx(1.1)
     assert by_id["D_X"].raw_score == pytest.approx(0.3)
-    # D_Y should be top scored (normalized to 1.0), D_X below it
+    # Positive support is normalized across all candidates, not against the maximum.
     assert results[0].node_id == "D_Y"
-    assert results[0].score == 1.0
+    assert results[0].score == pytest.approx(1.1 / 1.4)
+    assert sum(d.score for d in results) == pytest.approx(1.0)
     assert 0.0 < results[1].score < 1.0
 
 
@@ -59,6 +60,14 @@ def test_activation_threshold_excludes_low_probability_findings():
 def test_no_activated_findings_returns_empty():
     graph = _toy_graph()
     assert score_differentials(graph, {"F_A": 0.01, "F_B": 0.01}, activation_threshold=0.3) == []
+
+
+def test_top_k_does_not_renormalize_the_leader_to_one():
+    graph = _toy_graph()
+    all_results = score_differentials(graph, {"F_A": 1, "F_B": 1}, top_k=2)
+    leader = score_differentials(graph, {"F_A": 1, "F_B": 1}, top_k=1)[0]
+    assert leader.score == pytest.approx(all_results[0].score)
+    assert leader.score < 1
 
 
 def test_paths_are_sorted_by_contribution_magnitude():
@@ -104,5 +113,5 @@ def test_real_ontology_produces_plausible_differentials():
     results = score_differentials(graph, finding_probs)
     assert results, "expected at least one differential"
     assert results[0].node_id == "D_PNEUMONIA"
-    assert results[0].score == 1.0
+    assert 0 < results[0].score < 1.0
     assert len(results[0].paths) >= 2  # both consolidation and pneumonia-opacity contribute

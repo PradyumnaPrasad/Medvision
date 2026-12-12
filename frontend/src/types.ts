@@ -112,6 +112,8 @@ export interface GroundingResult {
   score: number;
   unsupported: string[];
   contradictions: string[];
+  checked_statements?: number | null;
+  supported_statements?: number | null;
 }
 
 export interface AnalysisResult {
@@ -122,6 +124,7 @@ export interface AnalysisResult {
   report: LLMReport;
   report_source: ReportSource;
   report_provider?: string | null;
+  ranking_method?: string;
   grounding: GroundingResult;
   evidence: EvidenceBlock;
   report_text: string;

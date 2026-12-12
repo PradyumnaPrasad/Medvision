@@ -223,7 +223,13 @@ def _differentials_block(result: AnalysisResult, verdicts: dict[str, str], style
         suffix = f"  -  reviewer: {_safe(reviewer)}" if reviewer else ""
         lines = [
             Paragraph(
-                f"<b>{i}. {_safe(d.name)}</b>  -  score {d.score * 100:.0f}%{suffix}",
+                f"<b>{i}. {_safe(d.name)}</b>"
+                + (
+                    f" - support share {d.score * 100:.1f}%"
+                    if result.ranking_method == "positive_evidence_share"
+                    else " - archived ranking"
+                )
+                + suffix,
                 styles["body"],
             )
         ]
@@ -317,14 +323,20 @@ def _report_block(result: AnalysisResult, styles: dict) -> list:
 def _grounding_block(result: AnalysisResult, styles: dict) -> list:
     g = result.grounding
     source = (
-        f"LLM-narrated ({get_settings().llm.model}), checked by a citation verifier"
+        f"LLM-narrated ({result.report_provider or 'provider not recorded'}), rule-checked"
         if result.report_source == "llm"
         else "Deterministic template (no LLM was used)"
     )
+    checks = (
+        f"{g.supported_statements}/{g.checked_statements} statements passed"
+        if g.checked_statements is not None and g.supported_statements is not None
+        else "Item counts were not recorded for this archived analysis"
+    )
     out = [
         Paragraph(
-            f"<b>Report source:</b> {_safe(source)}. <b>Grounding score:</b> {g.score * 100:.0f}% "
-            "(share of statements whose citations and claims check out against the evidence).",
+            f"<b>Report source:</b> {_safe(source)}. <b>Citation checks:</b> {_safe(checks)}. "
+            "Automated citation-ID, differential-name and negation checks only; "
+            "not clinical accuracy or a completeness assessment.",
             styles["small"],
         )
     ]
@@ -353,7 +365,9 @@ def _evidence_legend(result: AnalysisResult, styles: dict) -> list:
         rows.append(
             [
                 Paragraph(_safe(d.id), styles["cell"]),
-                Paragraph(f"{_safe(d.name)}: score {d.score * 100:.0f}%", styles["cell"]),
+                Paragraph(
+                    f"{_safe(d.name)}: graph weight {d.score:.3f} (not confidence)", styles["cell"]
+                ),
             ]
         )
     for k in ev.kg_facts:
@@ -458,13 +472,22 @@ def render_report_pdf(
 
     if top:
         summary = (
-            f"Findings are most consistent with <b>{_safe(top.name)}</b> "
-            f"({top.score * 100:.0f}% score), based on {len(shown)} finding(s) above the "
+            f"Highest-ranked differential: <b>{_safe(top.name)}</b>, "
+            f"based on {len(shown)} finding(s) above the "
             "reporting threshold."
         )
     else:
         summary = "No differential diagnosis reached the activation threshold for this image."
     story.append(Paragraph(summary, styles["body"]))
+    story.append(
+        Paragraph(
+            "Relative support shares divide each candidate's positive graph support by the total "
+            "positive support across all candidates, before selecting the top results. "
+            "They are not diagnostic probabilities. "
+            "Archived analyses retain their original ranking.",
+            styles["small"],
+        )
+    )
 
     if images := _image_row(result, upload_dir, styles):
         story += [Spacer(1, 8), images]

@@ -71,7 +71,11 @@ class _Scorer:
     def result(self) -> GroundingResult:
         score = self.supported / self.total if self.total else 0.0
         return GroundingResult(
-            score=score, unsupported=self.unsupported, contradictions=self.contradictions
+            score=score,
+            unsupported=self.unsupported,
+            contradictions=self.contradictions,
+            checked_statements=self.total,
+            supported_statements=self.supported,
         )
 
 

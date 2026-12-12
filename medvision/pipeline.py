@@ -95,6 +95,7 @@ class AnalysisResult(BaseModel):
     differentials: list[DifferentialOut]
     report: LLMReport
     report_source: ReportSource
+    ranking_method: str = "legacy_max_relative"
     report_provider: str | None = None
     grounding: GroundingResult
     evidence: EvidenceBlock  # id-tagged evidence (F1, D1, K1, ...) that report cites
@@ -318,6 +319,7 @@ def analyze(
         differentials=differentials,
         report=narration.report,
         report_source=narration.source,
+        ranking_method="positive_evidence_share",
         report_provider=narration.provider,
         grounding=narration.grounding,
         evidence=narration.evidence,

@@ -1,9 +1,8 @@
 """Deterministic, non-LLM report builder — the fallback when Ollama is unreachable or
 keeps failing verification (PLAN.md: "the app must work with the LLM off").
 
-Every sentence here is built directly from EvidenceBlock, so by construction it is
-already fully grounded; medvision/pipeline.py does not run it through the verifier
-and reports it with a grounding score of 1.0.
+Every sentence here is built directly from EvidenceBlock and is passed through
+the same automated citation and contradiction checks as an LLM report.
 """
 
 from __future__ import annotations
@@ -43,7 +42,8 @@ def build_template_report(evidence: EvidenceBlock) -> LLMReport:
         ids = [top.id, *top.supporting_fact_ids]
         impression_items.append(
             ReportItem(
-                text=f"Findings are most consistent with {top.name} (score={top.score:.2f}).",
+                text=f"The highest-ranked differential is {top.name} "
+                f"(relative support={top.score:.3f}).",
                 evidence_ids=ids,
             )
         )

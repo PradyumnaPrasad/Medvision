@@ -51,8 +51,9 @@ def score_differentials(
 
     score(dx) = sum_f p(f) * w(f -> dx)               over `suggestive_of` edges
               - penalty * sum_f p(f) * w(f -> dx)      over `contradicts` edges
-    normalized to [0, 1] by dividing by the top raw score (so the best candidate is 1.0,
-    unless every raw score is <= 0, in which case all normalized scores are 0).
+    L1-normalized over positive raw support across ALL candidates before top-k
+    truncation. These shares describe graph evidence, not diagnosis probabilities.
+    When no candidate has positive support, all shares are zero.
 
     Returns the top_k DiagnosisScore objects, sorted by score descending, each carrying
     the exact finding->disease edges (PathStep) that contributed to it, for citation by
@@ -100,11 +101,11 @@ def score_differentials(
     if not raw_scores:
         return []
 
-    max_raw = max(raw_scores.values())
+    total_positive = sum(max(0.0, value) for value in raw_scores.values())
     results: list[DiagnosisScore] = []
     for disease_id, raw in raw_scores.items():
         node = graph.get_node(disease_id)
-        normalized = max(0.0, raw) / max_raw if max_raw > 0 else 0.0
+        normalized = max(0.0, raw) / total_positive if total_positive > 0 else 0.0
         paths = sorted(paths_by_disease[disease_id], key=lambda p: -abs(p.contribution))
         results.append(
             DiagnosisScore(

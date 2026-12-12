@@ -1,4 +1,5 @@
 import { reportPdfUrl } from "../api";
+import { evidenceCheckLabel } from "../metrics";
 import type { AnalysisResult } from "../types";
 import { CheckCircleIcon, DownloadIcon, SparkleIcon } from "./icons";
 
@@ -22,9 +23,9 @@ export function SummaryCard({ result }: { result: AnalysisResult }) {
         <p className="flex-1 min-w-[14rem] text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
           {top ? (
             <>
-              Findings are most consistent with{" "}
-              <span className="font-semibold text-slate-900 dark:text-white">{top.name}</span>{" "}
-              ({(top.score * 100).toFixed(0)}% score), based on{" "}
+              Highest-ranked differential:{" "}
+              <span className="font-semibold text-slate-900 dark:text-white">{top.name}</span>
+              {", based on "}
               <span className="font-medium">{shown.length}</span> finding
               {shown.length === 1 ? "" : "s"} above the reporting threshold.
             </>
@@ -46,18 +47,20 @@ export function SummaryCard({ result }: { result: AnalysisResult }) {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-3 border-t border-slate-100 dark:border-white/10">
         <Stat label="Top diagnosis" value={top?.name ?? "—"} small />
         <Stat
-          label="Ranking score"
-          value={top ? `${(top.score * 100).toFixed(0)}%` : "—"}
+          label={result.ranking_method === "positive_evidence_share" ? "Relative support share" : "Candidate rank"}
+          value={top ? result.ranking_method === "positive_evidence_share" ? `${(top.score * 100).toFixed(1)}%` : "#1" : "—"}
           valueClassName="text-indigo-600 dark:text-indigo-400"
         />
         <Stat
-          label="Grounding"
-          value={`${(result.grounding.score * 100).toFixed(0)}%`}
+          label="Citation checks"
+          value={evidenceCheckLabel(result.grounding)}
+          small
           valueClassName={groundingColor(result.grounding.score)}
           icon={<CheckCircleIcon className="w-3.5 h-3.5" />}
         />
         <Stat label="Report source" value={result.report_source === "llm" ? result.report_provider || "LLM" : "Template"} />
       </div>
+      <p className="metric-explainer">Support shares compare graph evidence across candidates. Citation checks test report references and selected claim rules. Neither measures diagnostic accuracy.</p>
     </div>
   );
 }

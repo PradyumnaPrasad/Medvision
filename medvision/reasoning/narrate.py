@@ -22,8 +22,6 @@ from medvision.reasoning.verifier import feedback_text, verify
 
 logger = logging.getLogger(__name__)
 
-_TEMPLATE_GROUNDING = GroundingResult(score=1.0, unsupported=[], contradictions=[])
-
 
 class NarrationResult(NamedTuple):
     report: LLMReport
@@ -43,11 +41,13 @@ def narrate(
     evidence = build_evidence_block(findings, differentials, graph, cases)
     client = client or create_report_client()
 
+    def template_result():
+        report = build_template_report(evidence)
+        return NarrationResult(report, verify(report, evidence, graph), "template", evidence)
+
     if not client.is_available():
         logger.info("Narration service unavailable; using template report.")
-        return NarrationResult(
-            build_template_report(evidence), _TEMPLATE_GROUNDING, "template", evidence
-        )
+        return template_result()
 
     threshold = get_settings().llm.grounding_regenerate_threshold
     try:
@@ -67,6 +67,4 @@ def narrate(
         return NarrationResult(report, grounding, "llm", evidence, provider)
     except (LlmUnavailableError, LlmInvalidResponseError) as exc:
         logger.warning("LLM narration failed (%s); falling back to template report.", exc)
-        return NarrationResult(
-            build_template_report(evidence), _TEMPLATE_GROUNDING, "template", evidence
-        )
+        return template_result()

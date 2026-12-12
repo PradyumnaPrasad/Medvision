@@ -61,6 +61,9 @@ def main() -> None:
         aid = result["id"]
         base = f"/api/v1/analyses/{aid}"
         assert result["findings"] and result["report"]
+        assert result["ranking_method"] == "positive_evidence_share"
+        assert sum(d["score"] for d in result["differentials"]) <= 1.000001
+        assert result["grounding"]["checked_statements"] > 0
         if args.require_llm:
             assert result["report_source"] == "llm", "Narration fell back to a template"
         if args.require_retrieval:
@@ -92,6 +95,8 @@ def main() -> None:
         )
         response.raise_for_status()
         doc = a.get(base + "/review").json()
+        assert doc["clinical_context"] == study["clinical_context"]
+        assert doc["technique"] and doc["comparison"]
         review = {
             k: doc[k]
             for k in (
@@ -104,6 +109,8 @@ def main() -> None:
             )
         }
         review.update(
+            technique="Single uploaded chest radiograph; acquisition details not supplied.",
+            comparison="No prior imaging supplied within this workspace.",
             findings="Synthetic QA workflow record only. No clinical interpretation made.",
             impression=(
                 "Software verification only. "
@@ -119,6 +126,9 @@ def main() -> None:
             assert "Synthetic QA Patient" in "\n".join(p.extract_text() for p in pdf.pages)
             if suffix == "/concise.pdf":
                 assert len(pdf.pages) == 1
+                text = pdf.pages[0].extract_text()
+                for field in ("clinical_context", "technique", "comparison"):
+                    assert " ".join(review[field].split()) in " ".join(text.split()), field
             destination = Path("data/preview") / (
                 ("remote" if "127.0.0.1" not in args.base else "local") + suffix.replace("/", "-")
             )

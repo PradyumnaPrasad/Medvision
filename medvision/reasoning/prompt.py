@@ -55,6 +55,8 @@ not state a finding is present/possible unless EVIDENCE says so.
 4. Rank differentials in the same order EVIDENCE gives them; do not invent a differential \
 that is not listed.
 5. Keep language concise and clinical. Output must match the required JSON schema exactly.
+Differential scores are relative shares of graph evidence across candidates, not
+diagnostic confidence or accuracy. Do not describe them as certainty percentages.
 """
 
 

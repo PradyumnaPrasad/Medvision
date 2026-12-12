@@ -233,7 +233,8 @@ def test_verifier_problems_are_disclosed(tmp_path):
             render_report_pdf(make_result(report_source="llm", grounding=grounding), [], tmp_path)
         )[1]
     )
-    assert "50%" in text and "has no evidence_ids" in text and "LLM-narrated" in text
+    assert "Citation checks" in text and "has no evidence_ids" in text and "LLM-narrated" in text
+    assert "Grounding score" not in text
 
 
 @pytest.mark.parametrize("empty_part", ["findings", "differentials"])

@@ -34,6 +34,7 @@ export function Workspace() {
   const [study, setStudy] = useState<StudyInput>(emptyStudy);
   const [studyDirty, setStudyDirty] = useState(false);
   const [reviewVersion, setReviewVersion] = useState(0);
+  const [reviewDirty, setReviewDirty] = useState(false);
   const [studyNotice, setStudyNotice] = useState("");
   const [health, setHealth] = useState<HealthOut | null>(null);
   const [result, setResult] = useState<AnalysisResult | null>(null);
@@ -83,6 +84,7 @@ export function Workspace() {
   };
   const saveStudy = async () => {
     if (!result || !validateStudy()) return;
+    if (reviewDirty && !window.confirm("Save study details and discard unsaved report edits?")) return;
     setLoading(true);
     setError(null);
     setStudyNotice("");
@@ -108,11 +110,12 @@ export function Workspace() {
     }
   };
   const startNew = () => {
-    if (studyDirty && !window.confirm("Discard unsaved study details?")) return;
+    if ((studyDirty || reviewDirty) && !window.confirm("Discard unsaved study or report changes?")) return;
     currentId.current = null;
     setResult(null);
     setStudy(emptyStudy());
     setStudyDirty(false);
+    setReviewDirty(false);
     setStudyNotice("");
     setError(null);
   };
@@ -122,7 +125,8 @@ export function Workspace() {
     setError(null);
     try {
       const analysis = await analyzeImage(file, study);
-      applyResult(analysis);
+      const savedStudy = await accountRequest<StudyInput>(`/analyses/${analysis.id}/study`);
+      applyResult(analysis, savedStudy);
       refreshHistory();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Analysis failed");
@@ -131,19 +135,13 @@ export function Workspace() {
     }
   };
 
-  const applyResult = (analysis: AnalysisResult) => {
+  const applyResult = (analysis: AnalysisResult, savedStudy: StudyInput) => {
     currentId.current = analysis.id;
     setResult(analysis);
     setFeedback({});
     setStudyDirty(false);
     setStudyNotice("");
-    accountRequest<StudyInput>(`/analyses/${analysis.id}/study`)
-      .then((saved) => {
-        if (currentId.current === analysis.id) setStudy(saved);
-      })
-      .catch(() => {
-        if (currentId.current === analysis.id) setStudy(emptyStudy());
-      });
+    setStudy(savedStudy);
     setFeedbackError(null);
     const topShown = analysis.findings.find((f) => f.status !== "absent");
     setSelectedNodeId(topShown?.node_id ?? null);
@@ -183,12 +181,14 @@ export function Workspace() {
   };
 
   const handleHistorySelect = async (id: string) => {
-    if (studyDirty && !window.confirm("Discard unsaved study details?")) return;
+    if ((studyDirty || reviewDirty) && !window.confirm("Discard unsaved study or report changes?")) return;
     setLoading(true);
     setError(null);
     try {
-      const analysis = await getAnalysis(id);
-      applyResult(analysis);
+      const [analysis, savedStudy] = await Promise.all([
+        getAnalysis(id), accountRequest<StudyInput>(`/analyses/${id}/study`),
+      ]);
+      applyResult(analysis, savedStudy);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load that analysis");
     } finally {
@@ -236,6 +236,8 @@ export function Workspace() {
               key={`${result.id}-${reviewVersion}`}
               analysisId={result.id}
               studyDirty={studyDirty}
+              study={study}
+              onDirtyChange={setReviewDirty}
             />
             {feedbackError && (
               <div
@@ -301,6 +303,7 @@ export function Workspace() {
               </div>
               <div className="space-y-4 mv-fade-in">
                 <DifferentialsPanel
+                  rankingMethod={result.ranking_method}
                   differentials={result.differentials}
                   feedback={feedback}
                   onFeedback={handleFeedback}

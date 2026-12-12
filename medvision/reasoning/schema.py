@@ -93,3 +93,5 @@ class GroundingResult(BaseModel):
     score: float  # fraction of citable items whose citations & claims check out
     unsupported: list[str]  # human-readable descriptions of items that failed
     contradictions: list[str]
+    checked_statements: int | None = None
+    supported_statements: int | None = None

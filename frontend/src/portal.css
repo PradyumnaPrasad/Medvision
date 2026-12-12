@@ -796,3 +796,58 @@
     font-size: 22px;
   }
 }
+.metric-explainer {
+  margin: 12px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6;
+}
+.report-composer {
+  display: grid; grid-template-columns: minmax(0, 1fr) 245px; gap: 24px;
+  margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--border);
+  align-items: start;
+}
+.report-paper {
+  padding: 28px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); box-shadow: 0 6px 20px #122f4006; min-width: 0;
+}
+.report-paper-masthead {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding-bottom: 16px; border-bottom: 1px solid var(--border); font-size: 12px;
+  letter-spacing: .08em;
+}
+.report-paper-masthead span { font-size: 10px; letter-spacing: 0; color: var(--muted); }
+.report-paper h2 { font-size: 23px; letter-spacing: -.025em; margin: 20px 0; color: var(--ink); }
+.report-patient-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 14px 20px;
+  padding: 18px; background: var(--soft); border-radius: 4px; margin-bottom: 24px;
+}
+.report-patient-grid dt { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: .05em; }
+.report-patient-grid dd { font-size: 13px; font-weight: 500; margin: 5px 0 0; overflow-wrap: anywhere; }
+.report-inputs { border: 0; padding: 0; min-width: 0; }
+.report-inputs h4, .report-review-rail h4 { font-size: 15px; font-weight: 600; margin: 0 0 12px; color: var(--ink); }
+.report-context-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.report-context-heading button { font-size: 11px; margin-bottom: 12px; }
+.report-field { display: flex; flex-direction: column; gap: 7px; margin-bottom: 16px; min-width: 0; }
+.report-field > span { font-size: 12px; font-weight: 600; color: var(--accent); }
+.report-field textarea {
+  padding: 11px 12px; font-size: 13px; line-height: 1.65; border-radius: 4px;
+  resize: vertical; min-height: 76px; width: 100%; color: var(--ink); background: var(--surface);
+}
+.report-field small { align-self: flex-end; font-size: 10px; color: var(--muted); }
+.report-two-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.report-impression { padding: 16px 16px 0; border-left: 3px solid var(--accent); background: var(--soft); }
+.review-editor p.report-paper-footnote { font-size: 11px; line-height: 1.7; border-top: 1px solid var(--border); padding-top: 14px; }
+.report-review-rail { position: sticky; top: 20px; padding: 4px 0; min-width: 0; }
+.report-review-rail h4 { margin-top: 12px; }
+.report-review-rail .review-check { margin: 20px 0; align-items: flex-start; font-size: 12px; line-height: 1.7; }
+.report-review-rail .review-check input { margin-top: 4px; flex-shrink: 0; }
+.report-review-rail .report-download { width: 100%; margin-top: 10px; background: transparent; color: var(--accent); font-size: 12px; }
+.review-editor .report-save-state { font-size: 11px; line-height: 1.6; margin-top: 12px; }
+.report-format-note { margin-top: 24px; border-top: 1px solid var(--border); padding-top: 18px; font-size: 12px; }
+.review-editor .report-format-note p { font-size: 11px; line-height: 1.8; }
+@media (max-width: 950px) {
+  .report-composer { grid-template-columns: 1fr; }
+  .report-review-rail { position: static; padding: 16px; background: var(--soft); border-radius: 6px; }
+}
+@media (max-width: 600px) {
+  .report-paper { padding: 16px; }
+  .report-two-columns, .report-patient-grid { grid-template-columns: 1fr; }
+}

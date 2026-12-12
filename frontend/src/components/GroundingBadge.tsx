@@ -1,5 +1,6 @@
 import type { GroundingResult, ReportSource } from "../types";
 import { AlertIcon, CheckCircleIcon } from "./icons";
+import { evidenceCheckLabel } from "../metrics";
 
 interface Props {
   source: ReportSource;
@@ -24,10 +25,10 @@ export function GroundingBadge({ source, grounding }: Props) {
         </span>
         <span
           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium ${scoreStyle(grounding.score)}`}
-          title="Fraction of report statements whose citations and claims checked out against the evidence"
+          title="Rule checks for citation IDs, differential names and explicit negation conflicts. Not a clinical accuracy or completeness assessment."
         >
           <CheckCircleIcon className="w-3 h-3" />
-          Grounding {(grounding.score * 100).toFixed(0)}%
+          Citation checks: {evidenceCheckLabel(grounding)}
         </span>
       </div>
       {issues.length > 0 && (

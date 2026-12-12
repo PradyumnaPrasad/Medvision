@@ -19,7 +19,11 @@ HEADERS = {"X-Medvision-Request": "1"}
 @pytest.fixture
 def accounts():
     # No lifespan: these tests do not need to load the classifier or contact Ollama.
-    a, b = TestClient(app, headers=HEADERS), TestClient(app, headers=HEADERS)
+    # Each fixture has its own source address, as independent clients would.
+    # Keep production signup throttling intact instead of exhausting one test IP.
+    client_address = (f"2001:db8::{uuid.uuid4().hex[:4]}:{uuid.uuid4().hex[:4]}", 50000)
+    a = TestClient(app, headers=HEADERS, client=client_address)
+    b = TestClient(app, headers=HEADERS, client=client_address)
     name = "a" + uuid.uuid4().hex[:15]
     body = {"username": name, "password": "test-password-123", "display_name": "Review Owner"}
     first = a.post("/api/v1/auth/signup", json=body)

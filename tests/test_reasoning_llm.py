@@ -393,3 +393,10 @@ def test_narrate_falls_back_to_template_when_llm_keeps_failing():
 
     result = narrate(findings, diffs, graph, client=_AlwaysFailsClient())
     assert result.source == "template"
+
+
+def test_empty_template_does_not_receive_perfect_grounding():
+    result = narrate([], [], _toy_graph(), client=_StubClient(available=False, reports=[]))
+    assert result.grounding.score == 0
+    assert result.grounding.checked_statements == 0
+    assert result.grounding.supported_statements == 0
